@@ -905,7 +905,7 @@ pub async fn start_embedded_server_with_file(
 pub async fn run_server(host: &str, port: u16) -> Result<()> {
     let app = build_router();
     let addr: SocketAddr = format!("{host}:{port}").parse()?;
-    println!("HyperZip Web Workbench running at http://{addr}");
+    println!("yxZip Web Workbench running at http://{addr}");
     println!("Press Ctrl+C to stop.");
 
     let listener = tokio::net::TcpListener::bind(addr).await?;

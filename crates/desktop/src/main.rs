@@ -65,7 +65,7 @@ fn webview_data_dir() -> PathBuf {
     dirs::data_local_dir()
         .or_else(dirs::config_dir)
         .unwrap_or_else(std::env::temp_dir)
-        .join("HyperZip")
+        .join("yxZip")
         .join("WebView2")
 }
 
@@ -125,7 +125,7 @@ fn run_quick_extract(archive: &Path) -> Result<()> {
     match extract(archive, dest, &opts, &SecurityPolicy::default()) {
         Ok(rep) => {
             show_message(
-                "HyperZip — 解压完成",
+                "yxZip — 解压完成",
                 &format!(
                     "已智能解压 {} 个文件（{}）\n输出目录：{}",
                     rep.files_extracted,
@@ -138,8 +138,8 @@ fn run_quick_extract(archive: &Path) -> Result<()> {
         }
         Err(e) => {
             show_message(
-                "HyperZip — 解压失败",
-                &format!("无法直接解压：{}\n\n若压缩包已加密，请使用「用 HyperZip 打开」输入密码。", e),
+                "yxZip — 解压失败",
+                &format!("无法直接解压：{}\n\n若压缩包已加密，请使用「用 yxZip 打开」输入密码。", e),
                 true,
             );
             Err(e.into())
@@ -158,7 +158,7 @@ fn run_quick_compress(format_str: &str, inputs: &[PathBuf]) -> Result<()> {
     match compress(inputs, &out, &opts) {
         Ok(rep) => {
             show_message(
-                "HyperZip — 压缩完成",
+                "yxZip — 压缩完成",
                 &format!(
                     "已生成：{}\n原始大小：{} → 压缩后：{}（{:.1}%）",
                     out.display(),
@@ -171,7 +171,7 @@ fn run_quick_compress(format_str: &str, inputs: &[PathBuf]) -> Result<()> {
             Ok(())
         }
         Err(e) => {
-            show_message("HyperZip — 压缩失败", &e.to_string(), true);
+            show_message("yxZip — 压缩失败", &e.to_string(), true);
             Err(e.into())
         }
     }
@@ -232,7 +232,7 @@ fn main() -> Result<()> {
 
     let event_loop = EventLoop::new();
     let mut win_builder = WindowBuilder::new()
-        .with_title("HyperZip")
+        .with_title("yxZip")
         .with_inner_size(LogicalSize::new(1240.0, 800.0))
         .with_min_inner_size(LogicalSize::new(880.0, 600.0))
         .with_resizable(true);
@@ -267,7 +267,7 @@ fn main() -> Result<()> {
         Ok(wv) => wv,
         Err(e) => {
             show_message(
-                "HyperZip — 启动失败",
+                "yxZip — 启动失败",
                 &format!(
                     "无法初始化 WebView2 界面组件：{e}\n\n请确认系统已安装 Microsoft Edge WebView2 运行时（Windows 10/11 通常已自带）。\n官方下载地址：https://developer.microsoft.com/zh-cn/microsoft-edge/webview2/"
                 ),

@@ -1,5 +1,5 @@
-; HyperZip Windows NSIS Installer (Per-User, No Admin Required, Hang-Free)
-; Build with: makensis /INPUTCHARSET UTF8 /DAPP_VERSION=1.1.0 installer\HyperZip.nsi
+; yxZip Windows NSIS Installer (Per-User, No Admin Required, Hang-Free)
+; Build with: makensis /INPUTCHARSET UTF8 /DAPP_VERSION=1.4.0 installer\yxZip.nsi
 
 !include "MUI2.nsh"
 !include "LogicLib.nsh"
@@ -7,20 +7,20 @@
 ${StrStr}
 
 !ifndef APP_VERSION
-  !define APP_VERSION "1.3.0"
+  !define APP_VERSION "1.4.0"
 !endif
 
-!define APP_NAME "HyperZip"
-!define APP_PUBLISHER "HyperZip (Yunxiao125)"
+!define APP_NAME "yxZip"
+!define APP_PUBLISHER "yxZip (Yunxiao125)"
 !define APP_URL "https://github.com/Yunxiao125/HyperZip"
-!define APP_EXE "HyperZip.exe"
-!define CLI_EXE "hyperzip-cli.exe"
-!define REG_UNINSTALL "Software\Microsoft\Windows\CurrentVersion\Uninstall\HyperZip"
-!define PROG_ID "HyperZip.Archive"
+!define APP_EXE "yxZip.exe"
+!define CLI_EXE "yxzip-cli.exe"
+!define REG_UNINSTALL "Software\Microsoft\Windows\CurrentVersion\Uninstall\yxZip"
+!define PROG_ID "yxZip.Archive"
 
 Name "${APP_NAME} ${APP_VERSION}"
-OutFile "..\dist\HyperZip-Setup-${APP_VERSION}.exe"
-InstallDir "$LOCALAPPDATA\Programs\HyperZip"
+OutFile "..\dist\yxZip-Setup-${APP_VERSION}.exe"
+InstallDir "$LOCALAPPDATA\Programs\yxZip"
 InstallDirRegKey HKCU "${REG_UNINSTALL}" "InstallLocation"
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
@@ -31,7 +31,7 @@ Unicode true
 !define MUI_UNICON "..\assets\icon.ico"
 !define MUI_ABORTWARNING
 !define MUI_FINISHPAGE_RUN "$INSTDIR\${APP_EXE}"
-!define MUI_FINISHPAGE_RUN_TEXT "立即启动 HyperZip"
+!define MUI_FINISHPAGE_RUN_TEXT "立即启动 yxZip"
 
 ; Installer Pages
 !insertmacro MUI_PAGE_WELCOME
@@ -52,7 +52,7 @@ Unicode true
 VIProductVersion "${APP_VERSION}.0"
 VIAddVersionKey "ProductName" "${APP_NAME}"
 VIAddVersionKey "CompanyName" "${APP_PUBLISHER}"
-VIAddVersionKey "FileDescription" "HyperZip Windows Installer"
+VIAddVersionKey "FileDescription" "yxZip Windows Installer"
 VIAddVersionKey "FileVersion" "${APP_VERSION}"
 VIAddVersionKey "ProductVersion" "${APP_VERSION}"
 VIAddVersionKey "LegalCopyright" "MIT OR Apache-2.0"
@@ -61,17 +61,20 @@ VIAddVersionKey "LegalCopyright" "MIT OR Apache-2.0"
 !macro RegisterArchiveExt EXT
   WriteRegStr HKCU "Software\Classes\Applications\${APP_EXE}\SupportedTypes" "${EXT}" ""
   WriteRegStr HKCU "Software\Classes\${EXT}\OpenWithProgids" "${PROG_ID}" ""
-  WriteRegStr HKCU "Software\Classes\SystemFileAssociations\${EXT}\shell\HyperZipExtract" "" "使用 HyperZip 智能解压"
-  WriteRegStr HKCU "Software\Classes\SystemFileAssociations\${EXT}\shell\HyperZipExtract" "Icon" "$INSTDIR\icon.ico,0"
-  WriteRegStr HKCU "Software\Classes\SystemFileAssociations\${EXT}\shell\HyperZipExtract\command" "" '"$INSTDIR\${APP_EXE}" --extract "%1"'
+  WriteRegStr HKCU "Software\Classes\SystemFileAssociations\${EXT}\shell\yxZipExtract" "" "使用 yxZip 智能解压"
+  WriteRegStr HKCU "Software\Classes\SystemFileAssociations\${EXT}\shell\yxZipExtract" "Icon" "$INSTDIR\icon.ico,0"
+  WriteRegStr HKCU "Software\Classes\SystemFileAssociations\${EXT}\shell\yxZipExtract\command" "" '"$INSTDIR\${APP_EXE}" --extract "%1"'
+  ; Clean up legacy HyperZip context entry on upgrade
+  DeleteRegValue HKCU "Software\Classes\${EXT}\OpenWithProgids" "HyperZip.Archive"
+  DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\${EXT}\shell\HyperZipExtract"
 !macroend
 
 !macro UnregisterArchiveExt EXT
   DeleteRegValue HKCU "Software\Classes\${EXT}\OpenWithProgids" "${PROG_ID}"
-  DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\${EXT}\shell\HyperZipExtract"
+  DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\${EXT}\shell\yxZipExtract"
 !macroend
 
-Section "HyperZip 主程序（必需）" SecMain
+Section "yxZip 主程序（必需）" SecMain
   SectionIn RO
   SetOutPath "$INSTDIR"
 
@@ -96,6 +99,14 @@ Section "HyperZip 主程序（必需）" SecMain
   WriteRegStr HKCU "${REG_UNINSTALL}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
   WriteRegDWORD HKCU "${REG_UNINSTALL}" "NoModify" 1
   WriteRegDWORD HKCU "${REG_UNINSTALL}" "NoRepair" 1
+
+  ; Clean legacy HyperZip desktop/context keys when upgrading
+  Delete "$DESKTOP\HyperZip.lnk"
+  RMDir /r "$SMPROGRAMS\HyperZip"
+  DeleteRegKey HKCU "Software\Classes\HyperZip.Archive"
+  DeleteRegKey HKCU "Software\Classes\Applications\HyperZip.exe"
+  DeleteRegKey HKCU "Software\Classes\*\shell\HyperZip"
+  DeleteRegKey HKCU "Software\Classes\Directory\shell\HyperZip"
 SectionEnd
 
 Section "创建桌面快捷方式" SecDesktop
@@ -103,13 +114,13 @@ Section "创建桌面快捷方式" SecDesktop
 SectionEnd
 
 Section "注册右键菜单与「打开方式」" SecContextMenu
-  ; Register ProgID & Applications entry (makes HyperZip show up directly inside Windows 11 "打开方式"!)
-  WriteRegStr HKCU "Software\Classes\${PROG_ID}" "" "HyperZip 压缩包"
+  ; Register ProgID & Applications entry (makes yxZip show up directly inside Windows 11 "打开方式"!)
+  WriteRegStr HKCU "Software\Classes\${PROG_ID}" "" "yxZip 压缩包"
   WriteRegStr HKCU "Software\Classes\${PROG_ID}\DefaultIcon" "" "$INSTDIR\icon.ico,0"
-  WriteRegStr HKCU "Software\Classes\${PROG_ID}\shell\open" "" "用 HyperZip 打开"
+  WriteRegStr HKCU "Software\Classes\${PROG_ID}\shell\open" "" "用 yxZip 打开"
   WriteRegStr HKCU "Software\Classes\${PROG_ID}\shell\open\command" "" '"$INSTDIR\${APP_EXE}" "%1"'
 
-  WriteRegStr HKCU "Software\Classes\Applications\${APP_EXE}" "FriendlyAppName" "HyperZip"
+  WriteRegStr HKCU "Software\Classes\Applications\${APP_EXE}" "FriendlyAppName" "yxZip"
   WriteRegStr HKCU "Software\Classes\Applications\${APP_EXE}\DefaultIcon" "" "$INSTDIR\icon.ico,0"
   WriteRegStr HKCU "Software\Classes\Applications\${APP_EXE}\shell\open\command" "" '"$INSTDIR\${APP_EXE}" "%1"'
 
@@ -133,35 +144,35 @@ Section "注册右键菜单与「打开方式」" SecContextMenu
   !insertmacro RegisterArchiveExt ".cbz"
 
   ; Cascading submenu on ANY file (classic right-click / Win11 "显示更多选项")
-  WriteRegStr HKCU "Software\Classes\*\shell\HyperZip" "MUIVerb" "HyperZip"
-  WriteRegStr HKCU "Software\Classes\*\shell\HyperZip" "Icon" "$INSTDIR\icon.ico,0"
-  WriteRegStr HKCU "Software\Classes\*\shell\HyperZip" "SubCommands" ""
-  WriteRegStr HKCU "Software\Classes\*\shell\HyperZip\shell\01_open" "" "用 HyperZip 打开并浏览"
-  WriteRegStr HKCU "Software\Classes\*\shell\HyperZip\shell\01_open" "Icon" "$INSTDIR\icon.ico,0"
-  WriteRegStr HKCU "Software\Classes\*\shell\HyperZip\shell\01_open\command" "" '"$INSTDIR\${APP_EXE}" "%1"'
-  WriteRegStr HKCU "Software\Classes\*\shell\HyperZip\shell\02_zip" "" "压缩为 ZIP"
-  WriteRegStr HKCU "Software\Classes\*\shell\HyperZip\shell\02_zip\command" "" '"$INSTDIR\${APP_EXE}" --compress zip "%1"'
-  WriteRegStr HKCU "Software\Classes\*\shell\HyperZip\shell\03_zst" "" "压缩为 TAR.ZST（多线程推荐）"
-  WriteRegStr HKCU "Software\Classes\*\shell\HyperZip\shell\03_zst\command" "" '"$INSTDIR\${APP_EXE}" --compress tar.zst "%1"'
-  WriteRegStr HKCU "Software\Classes\*\shell\HyperZip\shell\04_7z" "" "压缩为 7Z（极限压缩）"
-  WriteRegStr HKCU "Software\Classes\*\shell\HyperZip\shell\04_7z\command" "" '"$INSTDIR\${APP_EXE}" --compress 7z "%1"'
+  WriteRegStr HKCU "Software\Classes\*\shell\yxZip" "MUIVerb" "yxZip"
+  WriteRegStr HKCU "Software\Classes\*\shell\yxZip" "Icon" "$INSTDIR\icon.ico,0"
+  WriteRegStr HKCU "Software\Classes\*\shell\yxZip" "SubCommands" ""
+  WriteRegStr HKCU "Software\Classes\*\shell\yxZip\shell\01_open" "" "用 yxZip 打开并浏览"
+  WriteRegStr HKCU "Software\Classes\*\shell\yxZip\shell\01_open" "Icon" "$INSTDIR\icon.ico,0"
+  WriteRegStr HKCU "Software\Classes\*\shell\yxZip\shell\01_open\command" "" '"$INSTDIR\${APP_EXE}" "%1"'
+  WriteRegStr HKCU "Software\Classes\*\shell\yxZip\shell\02_zip" "" "压缩为 ZIP"
+  WriteRegStr HKCU "Software\Classes\*\shell\yxZip\shell\02_zip\command" "" '"$INSTDIR\${APP_EXE}" --compress zip "%1"'
+  WriteRegStr HKCU "Software\Classes\*\shell\yxZip\shell\03_zst" "" "压缩为 TAR.ZST（多线程推荐）"
+  WriteRegStr HKCU "Software\Classes\*\shell\yxZip\shell\03_zst\command" "" '"$INSTDIR\${APP_EXE}" --compress tar.zst "%1"'
+  WriteRegStr HKCU "Software\Classes\*\shell\yxZip\shell\04_7z" "" "压缩为 7Z（极限压缩）"
+  WriteRegStr HKCU "Software\Classes\*\shell\yxZip\shell\04_7z\command" "" '"$INSTDIR\${APP_EXE}" --compress 7z "%1"'
 
   ; Cascading submenu on ANY folder
-  WriteRegStr HKCU "Software\Classes\Directory\shell\HyperZip" "MUIVerb" "HyperZip"
-  WriteRegStr HKCU "Software\Classes\Directory\shell\HyperZip" "Icon" "$INSTDIR\icon.ico,0"
-  WriteRegStr HKCU "Software\Classes\Directory\shell\HyperZip" "SubCommands" ""
-  WriteRegStr HKCU "Software\Classes\Directory\shell\HyperZip\shell\01_zip" "" "压缩为 ZIP"
-  WriteRegStr HKCU "Software\Classes\Directory\shell\HyperZip\shell\01_zip\command" "" '"$INSTDIR\${APP_EXE}" --compress zip "%1"'
-  WriteRegStr HKCU "Software\Classes\Directory\shell\HyperZip\shell\02_zst" "" "压缩为 TAR.ZST（多线程推荐）"
-  WriteRegStr HKCU "Software\Classes\Directory\shell\HyperZip\shell\02_zst\command" "" '"$INSTDIR\${APP_EXE}" --compress tar.zst "%1"'
-  WriteRegStr HKCU "Software\Classes\Directory\shell\HyperZip\shell\03_7z" "" "压缩为 7Z（极限压缩）"
-  WriteRegStr HKCU "Software\Classes\Directory\shell\HyperZip\shell\03_7z\command" "" '"$INSTDIR\${APP_EXE}" --compress 7z "%1"'
+  WriteRegStr HKCU "Software\Classes\Directory\shell\yxZip" "MUIVerb" "yxZip"
+  WriteRegStr HKCU "Software\Classes\Directory\shell\yxZip" "Icon" "$INSTDIR\icon.ico,0"
+  WriteRegStr HKCU "Software\Classes\Directory\shell\yxZip" "SubCommands" ""
+  WriteRegStr HKCU "Software\Classes\Directory\shell\yxZip\shell\01_zip" "" "压缩为 ZIP"
+  WriteRegStr HKCU "Software\Classes\Directory\shell\yxZip\shell\01_zip\command" "" '"$INSTDIR\${APP_EXE}" --compress zip "%1"'
+  WriteRegStr HKCU "Software\Classes\Directory\shell\yxZip\shell\02_zst" "" "压缩为 TAR.ZST（多线程推荐）"
+  WriteRegStr HKCU "Software\Classes\Directory\shell\yxZip\shell\02_zst\command" "" '"$INSTDIR\${APP_EXE}" --compress tar.zst "%1"'
+  WriteRegStr HKCU "Software\Classes\Directory\shell\yxZip\shell\03_7z" "" "压缩为 7Z（极限压缩）"
+  WriteRegStr HKCU "Software\Classes\Directory\shell\yxZip\shell\03_7z\command" "" '"$INSTDIR\${APP_EXE}" --compress 7z "%1"'
 
   ; Non-blocking shell icon/menu refresh (SHCNE_ASSOCCHANGED = 0x08000000)
   System::Call 'Shell32::SHChangeNotify(i 0x08000000, i 0, i 0, i 0)'
 SectionEnd
 
-Section "将 hyperzip-cli 添加到用户 PATH" SecPath
+Section "将 yxzip-cli 添加到用户 PATH" SecPath
   ReadRegStr $0 HKCU "Environment" "Path"
   ${If} $0 == ""
     WriteRegExpandStr HKCU "Environment" "Path" "$INSTDIR"
@@ -175,15 +186,15 @@ Section "将 hyperzip-cli 添加到用户 PATH" SecPath
   System::Call 'USER32::SendNotifyMessageW(i 0xffff, i 0x001A, i 0, w "Environment")'
 SectionEnd
 
-LangString DESC_SecMain ${LANG_SIMPCHINESE} "安装 HyperZip 桌面客户端与命令行工具（无需管理员权限）。"
-LangString DESC_SecDesktop ${LANG_SIMPCHINESE} "在桌面创建 HyperZip 快捷方式。"
-LangString DESC_SecContextMenu ${LANG_SIMPCHINESE} "将 HyperZip 加入资源管理器右键菜单与「打开方式」（支持一键智能解压与压缩）。"
-LangString DESC_SecPath ${LANG_SIMPCHINESE} "在 PowerShell / CMD 中直接运行 hyperzip-cli 命令。"
+LangString DESC_SecMain ${LANG_SIMPCHINESE} "安装 yxZip 桌面客户端与命令行工具（无需管理员权限）。"
+LangString DESC_SecDesktop ${LANG_SIMPCHINESE} "在桌面创建 yxZip 快捷方式。"
+LangString DESC_SecContextMenu ${LANG_SIMPCHINESE} "将 yxZip 加入资源管理器右键菜单与「打开方式」（支持一键智能解压与压缩）。"
+LangString DESC_SecPath ${LANG_SIMPCHINESE} "在 PowerShell / CMD 中直接运行 yxzip-cli 命令。"
 
-LangString DESC_SecMain ${LANG_ENGLISH} "Install HyperZip Desktop App and CLI tool (no admin rights required)."
-LangString DESC_SecDesktop ${LANG_ENGLISH} "Create a Desktop shortcut for HyperZip."
-LangString DESC_SecContextMenu ${LANG_ENGLISH} "Add HyperZip to Explorer context menu and Open With list."
-LangString DESC_SecPath ${LANG_ENGLISH} "Add hyperzip-cli to your user PATH."
+LangString DESC_SecMain ${LANG_ENGLISH} "Install yxZip Desktop App and CLI tool (no admin rights required)."
+LangString DESC_SecDesktop ${LANG_ENGLISH} "Create a Desktop shortcut for yxZip."
+LangString DESC_SecContextMenu ${LANG_ENGLISH} "Add yxZip to Explorer context menu and Open With list."
+LangString DESC_SecPath ${LANG_ENGLISH} "Add yxzip-cli to your user PATH."
 
 !insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN
   !insertmacro MUI_DESCRIPTION_TEXT ${SecMain} $(DESC_SecMain)
@@ -218,8 +229,8 @@ Section "Uninstall"
 
   DeleteRegKey HKCU "Software\Classes\${PROG_ID}"
   DeleteRegKey HKCU "Software\Classes\Applications\${APP_EXE}"
-  DeleteRegKey HKCU "Software\Classes\*\shell\HyperZip"
-  DeleteRegKey HKCU "Software\Classes\Directory\shell\HyperZip"
+  DeleteRegKey HKCU "Software\Classes\*\shell\yxZip"
+  DeleteRegKey HKCU "Software\Classes\Directory\shell\yxZip"
   System::Call 'Shell32::SHChangeNotify(i 0x08000000, i 0, i 0, i 0)'
 
   ; Remove files & registry uninstall entry

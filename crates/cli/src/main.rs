@@ -8,9 +8,9 @@ use hyperzip_core::{
 };
 use std::path::PathBuf;
 
-/// HyperZip — Next-generation high-performance multi-format compression & decompression suite.
+/// yxZip — Next-generation high-performance multi-format compression & decompression suite.
 #[derive(Parser)]
-#[command(name = "hyperzip", version, about, long_about = None)]
+#[command(name = "yxZip", version, about, long_about = None)]
 struct Cli {
     #[command(subcommand)]
     command: Commands,

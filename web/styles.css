@@ -36,6 +36,7 @@
 }
 
 [data-theme="dark"] {
+  color-scheme: dark;
   --bg: #0c1117;
   --bg-surface: #131a24;
   --bg-subtle: #18202c;
@@ -1244,6 +1245,11 @@ code {
 
 .explorer-table tbody tr.selected-row {
   background: var(--accent-soft);
+}
+
+.explorer-table .empty-row td {
+  white-space: normal;
+  line-height: 1.6;
 }
 
 .explorer-table .num {

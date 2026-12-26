@@ -1,4 +1,4 @@
-name: Build & Release HyperZip
+name: Build & Release yxZip
 
 on:
   push:
@@ -10,7 +10,7 @@ permissions:
   contents: write
 
 env:
-  APP_VERSION: "1.3.0"
+  APP_VERSION: "1.4.0"
 
 jobs:
   build-windows:
@@ -26,21 +26,21 @@ jobs:
       - name: Cache Cargo dependencies
         uses: Swatinem/rust-cache@v2
 
-      - name: Build HyperZip CLI & Desktop GUI (MSVC Release)
+      - name: Build yxZip CLI & Desktop GUI (MSVC Release)
         shell: pwsh
         run: |
           $env:CARGO_TERM_COLOR = "always"
           New-Item -ItemType Directory -Force -Path dist | Out-Null
 
-          # Build CLI first and copy before building GUI (Windows NTFS is case-insensitive!)
+          # Build CLI first and copy before building GUI
           cargo build --release -p hyperzip
-          Copy-Item "target/release/hyperzip.exe" "dist/hyperzip-cli.exe" -Force
-          Copy-Item "target/release/hyperzip.exe" "dist/hyperzip-cli-${{ env.APP_VERSION }}-windows-x64.exe" -Force
+          Copy-Item "target/release/hyperzip.exe" "dist/yxzip-cli.exe" -Force
+          Copy-Item "target/release/hyperzip.exe" "dist/yxzip-cli-${{ env.APP_VERSION }}-windows-x64.exe" -Force
 
           # Build native WebView2 Desktop GUI
           cargo build --release -p hyperzip-desktop
-          Copy-Item "target/release/HyperZip.exe" "dist/HyperZip.exe" -Force
-          Copy-Item "target/release/HyperZip.exe" "dist/HyperZip-${{ env.APP_VERSION }}-Portable.exe" -Force
+          Copy-Item "target/release/yxZip.exe" "dist/yxZip.exe" -Force
+          Copy-Item "target/release/yxZip.exe" "dist/yxZip-${{ env.APP_VERSION }}-Portable.exe" -Force
           Get-ChildItem dist
 
       - name: Ensure NSIS is installed
@@ -58,7 +58,7 @@ jobs:
       - name: Build NSIS Windows Installer
         shell: pwsh
         run: |
-          makensis /INPUTCHARSET UTF8 /DAPP_VERSION=${{ env.APP_VERSION }} installer/HyperZip.nsi
+          makensis /INPUTCHARSET UTF8 /DAPP_VERSION=${{ env.APP_VERSION }} installer/yxZip.nsi
           Get-ChildItem dist
 
       - name: Upload Windows artifacts
@@ -66,9 +66,9 @@ jobs:
         with:
           name: windows-dist
           path: |
-            dist/HyperZip-Setup-${{ env.APP_VERSION }}.exe
-            dist/HyperZip-${{ env.APP_VERSION }}-Portable.exe
-            dist/hyperzip-cli-${{ env.APP_VERSION }}-windows-x64.exe
+            dist/yxZip-Setup-${{ env.APP_VERSION }}.exe
+            dist/yxZip-${{ env.APP_VERSION }}-Portable.exe
+            dist/yxzip-cli-${{ env.APP_VERSION }}-windows-x64.exe
 
   build-linux:
     name: Linux (x86_64 tar.zst)
@@ -87,13 +87,13 @@ jobs:
         run: |
           cargo build --release -p hyperzip
           mkdir -p dist
-          ./target/release/hyperzip compress -o "dist/hyperzip-${{ env.APP_VERSION }}-linux-x86_64.tar.zst" target/release/hyperzip --level maximum
+          ./target/release/hyperzip compress -o "dist/yxzip-${{ env.APP_VERSION }}-linux-x86_64.tar.zst" target/release/hyperzip --level maximum
 
       - name: Upload Linux artifact
         uses: actions/upload-artifact@v4
         with:
           name: linux-dist
-          path: dist/hyperzip-${{ env.APP_VERSION }}-linux-x86_64.tar.zst
+          path: dist/yxzip-${{ env.APP_VERSION }}-linux-x86_64.tar.zst
 
   release:
     name: Publish GitHub Release
@@ -125,20 +125,20 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.tag.outputs.name }}
-          name: "HyperZip ${{ steps.tag.outputs.name }}"
+          name: "yxZip ${{ steps.tag.outputs.name }}"
           draft: false
           prerelease: false
           files: release-assets/*
           body: |
-            ## HyperZip ${{ steps.tag.outputs.name }}
+            ## yxZip ${{ steps.tag.outputs.name }}
 
-            基于 **Rust** 构建的高性能全格式压（解压）缩软件，零 Electron 臃肿运行时，内置原生 Edge WebView2 桌面工作台与完整 CLI。
+            基于 **Rust** 构建的高性能全格式压（解压）缩软件，零 Electron 臃肿运行时，内置原生 Edge WebView2 经典资源管理器风格桌面工作台、18 种全格式（含 RAR 1.4–7）与完整 CLI。
 
             ### 下载说明（普通用户直接下载安装即可）
-            - **`HyperZip-Setup-${{ env.APP_VERSION }}.exe`（推荐）**：Windows 安装包，支持自定义目录、开始菜单、桌面快捷方式、可选命令行 PATH 与完整卸载（**无需管理员权限**）。
-            - **`HyperZip-${{ env.APP_VERSION }}-Portable.exe`**：Windows 单文件便携版，下载即用，无需安装。
-            - **`hyperzip-cli-${{ env.APP_VERSION }}-windows-x64.exe`**：Windows 独立命令行版。
-            - **`hyperzip-${{ env.APP_VERSION }}-linux-x86_64.tar.zst`**：Linux x86_64 单文件二进制（含内嵌 Web 工作台）。
+            - **`yxZip-Setup-${{ env.APP_VERSION }}.exe`（推荐）**：Windows 安装包，支持自定义目录、开始菜单、桌面快捷方式、**资源管理器右键菜单与「打开方式」**、可选命令行 PATH 与完整卸载（**无需管理员权限**）。
+            - **`yxZip-${{ env.APP_VERSION }}-Portable.exe`**：Windows 单文件便携版，下载即用，无需安装。
+            - **`yxzip-cli-${{ env.APP_VERSION }}-windows-x64.exe`**：Windows 独立命令行版。
+            - **`yxzip-${{ env.APP_VERSION }}-linux-x86_64.tar.zst`**：Linux x86_64 单文件二进制（含内嵌 Web 工作台）。
             - **`checksums.txt`**：所有发布文件的 SHA-256 校验值。
 
-            > 注：Windows 桌面版使用系统自带 Microsoft Edge WebView2 运行时（Windows 10/11 通常已预装）。若首次运行提示缺失 WebView2，可从微软官网免费安装 Evergreen 运行时。
+            > 本次升级：全新 **yxZip** 品牌与深海 3D 蓝 + 琥珀橙 + 3D 绿皮带文件夹立体 Logo，并优化深色模式滚动条细节。
