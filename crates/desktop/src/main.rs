@@ -1,7 +1,11 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use anyhow::Result;
-use std::path::PathBuf;
+use hyperzip_core::{
+    compress, extract, format_bytes, ArchiveFormat, CompressOptions, CompressionLevel,
+    ExtractOptions, SecurityPolicy,
+};
+use std::path::{Path, PathBuf};
 use tao::dpi::LogicalSize;
 use tao::event::{Event, StartCause, WindowEvent};
 use tao::event_loop::{ControlFlow, EventLoop};
@@ -9,6 +13,47 @@ use tao::window::{Icon, WindowBuilder};
 use wry::{WebContext, WebViewBuilder};
 
 const ICON_PNG_BYTES: &[u8] = include_bytes!("../../../assets/icon-256.png");
+
+/// Show a lightweight native message dialog (Windows MessageBoxW; stderr fallback elsewhere).
+fn show_message(title: &str, message: &str, is_error: bool) {
+    #[cfg(windows)]
+    {
+        use std::ffi::OsStr;
+        use std::os::windows::ffi::OsStrExt;
+        extern "system" {
+            fn MessageBoxW(
+                hwnd: *mut core::ffi::c_void,
+                text: *const u16,
+                caption: *const u16,
+                u_type: u32,
+            ) -> i32;
+        }
+        let wide_msg: Vec<u16> = OsStr::new(message).encode_wide().chain(Some(0)).collect();
+        let wide_title: Vec<u16> = OsStr::new(title).encode_wide().chain(Some(0)).collect();
+        // MB_OK = 0x0, MB_ICONERROR = 0x10, MB_ICONINFORMATION = 0x40, MB_TOPMOST = 0x40000
+        let flags = if is_error {
+            0x10 | 0x40000
+        } else {
+            0x40 | 0x40000
+        };
+        unsafe {
+            MessageBoxW(
+                core::ptr::null_mut(),
+                wide_msg.as_ptr(),
+                wide_title.as_ptr(),
+                flags,
+            );
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        if is_error {
+            eprintln!("[{title}] {message}");
+        } else {
+            println!("[{title}] {message}");
+        }
+    }
+}
 
 fn load_window_icon() -> Option<Icon> {
     let img = image::load_from_memory(ICON_PNG_BYTES).ok()?.into_rgba8();
@@ -24,11 +69,11 @@ fn webview_data_dir() -> PathBuf {
         .join("WebView2")
 }
 
-fn unique_download_path(target: &PathBuf) -> PathBuf {
+fn unique_download_path(target: &Path) -> PathBuf {
     if !target.exists() {
-        return target.clone();
+        return target.to_path_buf();
     }
-    let parent = target.parent().unwrap_or_else(|| std::path::Path::new("."));
+    let parent = target.parent().unwrap_or_else(|| Path::new("."));
     let stem = target
         .file_stem()
         .map(|s| s.to_string_lossy().to_string())
@@ -43,11 +88,125 @@ fn unique_download_path(target: &PathBuf) -> PathBuf {
             return candidate;
         }
     }
-    target.clone()
+    target.to_path_buf()
+}
+
+fn unique_archive_output(input: &Path, fmt: ArchiveFormat) -> PathBuf {
+    let parent = input.parent().unwrap_or_else(|| Path::new("."));
+    let base_name = if input.is_dir() {
+        input
+            .file_name()
+            .map(|s| s.to_string_lossy().to_string())
+            .unwrap_or_else(|| "archive".into())
+    } else {
+        input
+            .file_stem()
+            .map(|s| s.to_string_lossy().to_string())
+            .unwrap_or_else(|| "archive".into())
+    };
+    let candidate = parent.join(format!("{base_name}.{}", fmt.extension()));
+    if !candidate.exists() {
+        return candidate;
+    }
+    for i in 1..10_000 {
+        let alt = parent.join(format!("{base_name} ({i}).{}", fmt.extension()));
+        if !alt.exists() {
+            return alt;
+        }
+    }
+    candidate
+}
+
+fn run_quick_extract(archive: &Path) -> Result<()> {
+    let dest = archive.parent().unwrap_or_else(|| Path::new("."));
+    let opts = ExtractOptions {
+        smart_extract: true,
+        overwrite: true,
+        ..Default::default()
+    };
+    match extract(archive, dest, &opts, &SecurityPolicy::default()) {
+        Ok(rep) => {
+            show_message(
+                "HyperZip — 解压完成",
+                &format!(
+                    "已智能解压 {} 个文件（{}）\n输出目录：{}",
+                    rep.files_extracted,
+                    format_bytes(rep.total_bytes),
+                    rep.output_dir
+                ),
+                false,
+            );
+            Ok(())
+        }
+        Err(e) => {
+            show_message(
+                "HyperZip — 解压失败",
+                &format!("无法直接解压：{}\n\n若压缩包已加密，请使用「用 HyperZip 打开」输入密码。", e),
+                true,
+            );
+            Err(e.into())
+        }
+    }
+}
+
+fn run_quick_compress(format_str: &str, inputs: &[PathBuf]) -> Result<()> {
+    let fmt = ArchiveFormat::parse(format_str)?;
+    let out = unique_archive_output(&inputs[0], fmt);
+    let opts = CompressOptions {
+        format: fmt,
+        level: CompressionLevel::Normal,
+        ..Default::default()
+    };
+    match compress(inputs, &out, &opts) {
+        Ok(rep) => {
+            show_message(
+                "HyperZip — 压缩完成",
+                &format!(
+                    "已生成：{}\n原始大小：{} → 压缩后：{}（{:.1}%）",
+                    out.display(),
+                    format_bytes(rep.original_bytes),
+                    format_bytes(rep.compressed_bytes),
+                    rep.ratio_percent
+                ),
+                false,
+            );
+            Ok(())
+        }
+        Err(e) => {
+            show_message("HyperZip — 压缩失败", &e.to_string(), true);
+            Err(e.into())
+        }
+    }
 }
 
 fn main() -> Result<()> {
-    // Run our embedded Axum + rust-embed server on a random free loopback port (127.0.0.1:0)
+    let args: Vec<String> = std::env::args().skip(1).collect();
+
+    // Handle Windows right-click shell context menu actions cleanly with no console flash
+    let mut initial_archive: Option<PathBuf> = None;
+    if !args.is_empty() {
+        match args[0].as_str() {
+            "--extract" if args.len() >= 2 => {
+                let archive = PathBuf::from(&args[1]);
+                let _ = run_quick_extract(&archive);
+                return Ok(());
+            }
+            "--compress" if args.len() >= 3 => {
+                let fmt = &args[1];
+                let inputs: Vec<PathBuf> = args[2..].iter().map(PathBuf::from).collect();
+                let _ = run_quick_compress(fmt, &inputs);
+                return Ok(());
+            }
+            other => {
+                let p = PathBuf::from(other);
+                if p.exists() && p.is_file() {
+                    initial_archive = Some(p);
+                }
+            }
+        }
+    }
+
+    // Run embedded Axum + rust-embed server on a random free loopback port (127.0.0.1:0)
     // inside the same single process (no extra daemon / child process).
     let (tx, rx) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
@@ -56,7 +215,7 @@ fn main() -> Result<()> {
             .build()
             .expect("failed to build Tokio runtime");
         rt.block_on(async move {
-            match hyperzip_server::start_embedded_server().await {
+            match hyperzip_server::start_embedded_server_with_file(initial_archive).await {
                 Ok((addr, server_task)) => {
                     let _ = tx.send(Ok(addr));
                     let _ = server_task.await;
@@ -94,7 +253,6 @@ fn main() -> Result<()> {
         .with_url(&url)
         .with_clipboard(true)
         .with_download_started_handler(|_uri, dest| {
-            // Ensure downloaded archives save cleanly to the user's Downloads folder without overwriting
             if let Some(dl_dir) = dirs::download_dir() {
                 let _ = std::fs::create_dir_all(&dl_dir);
                 if let Some(fname) = dest.file_name().map(|n| n.to_os_string()) {

@@ -1,5 +1,5 @@
 use anyhow::Result;
-use axum::extract::{DefaultBodyLimit, Multipart, Query};
+use axum::extract::{DefaultBodyLimit, Multipart, Query, State};
 use axum::http::{header, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
@@ -14,8 +14,14 @@ use serde::{Deserialize, Serialize};
 use std::fs;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, RwLock};
 use tempfile::TempDir;
 use tower_http::cors::{Any, CorsLayer};
+
+#[derive(Clone, Default)]
+pub struct AppState {
+    pub initial_archive: Arc<RwLock<Option<PathBuf>>>,
+}
 
 #[derive(Embed)]
 #[folder = "../../web"]
@@ -669,8 +675,138 @@ async fn api_bench(Query(q): Query<BenchQuery>) -> Response {
     }
 }
 
+#[derive(Serialize)]
+struct InitialArchiveResponse {
+    has_file: bool,
+    path: Option<String>,
+    filename: Option<String>,
+}
+
+async fn api_initial_archive(State(state): State<AppState>) -> Json<InitialArchiveResponse> {
+    let opt = state.initial_archive.read().ok().and_then(|g| g.clone());
+    match opt {
+        Some(p) => Json(InitialArchiveResponse {
+            has_file: true,
+            filename: p.file_name().map(|n| n.to_string_lossy().to_string()),
+            path: Some(p.display().to_string()),
+        }),
+        None => Json(InitialArchiveResponse {
+            has_file: false,
+            path: None,
+            filename: None,
+        }),
+    }
+}
+
+#[derive(Deserialize)]
+struct LocalInspectReq {
+    password: Option<String>,
+}
+
+async fn api_local_inspect(
+    State(state): State<AppState>,
+    Json(req): Json<LocalInspectReq>,
+) -> Response {
+    let Some(path) = state.initial_archive.read().ok().and_then(|g| g.clone()) else {
+        return api_err(StatusCode::NOT_FOUND, "No local archive loaded");
+    };
+    let pw = req.password.filter(|s| !s.is_empty());
+    let res = tokio::task::spawn_blocking(move || list_archive(&path, pw.as_deref()))
+        .await
+        .map_err(|e| e.to_string())
+        .and_then(|r| r.map_err(|e| e.to_string()));
+    match res {
+        Ok(listing) => Json(listing).into_response(),
+        Err(msg) => api_err(StatusCode::BAD_REQUEST, msg),
+    }
+}
+
+#[derive(Deserialize)]
+struct LocalPreviewReq {
+    entry: String,
+    password: Option<String>,
+}
+
+async fn api_local_preview(
+    State(state): State<AppState>,
+    Json(req): Json<LocalPreviewReq>,
+) -> Response {
+    let Some(path) = state.initial_archive.read().ok().and_then(|g| g.clone()) else {
+        return api_err(StatusCode::NOT_FOUND, "No local archive loaded");
+    };
+    let pw = req.password.filter(|s| !s.is_empty());
+    let entry = req.entry;
+    let res =
+        tokio::task::spawn_blocking(move || preview_entry(&path, &entry, pw.as_deref(), 512 * 1024))
+            .await
+            .map_err(|e| e.to_string())
+            .and_then(|r| r.map_err(|e| e.to_string()));
+    match res {
+        Ok(p) => Json(p).into_response(),
+        Err(msg) => api_err(StatusCode::BAD_REQUEST, msg),
+    }
+}
+
+async fn api_local_test(
+    State(state): State<AppState>,
+    Json(req): Json<LocalInspectReq>,
+) -> Response {
+    let Some(path) = state.initial_archive.read().ok().and_then(|g| g.clone()) else {
+        return api_err(StatusCode::NOT_FOUND, "No local archive loaded");
+    };
+    let pw = req.password.filter(|s| !s.is_empty());
+    let res = tokio::task::spawn_blocking(move || test_archive(&path, pw.as_deref()))
+        .await
+        .map_err(|e| e.to_string())
+        .and_then(|r| r.map_err(|e| e.to_string()));
+    match res {
+        Ok(rep) => Json(rep).into_response(),
+        Err(msg) => api_err(StatusCode::BAD_REQUEST, msg),
+    }
+}
+
+#[derive(Deserialize)]
+struct LocalExtractReq {
+    password: Option<String>,
+    #[serde(default)]
+    selected: Vec<String>,
+}
+
+async fn api_local_extract(
+    State(state): State<AppState>,
+    Json(req): Json<LocalExtractReq>,
+) -> Response {
+    let Some(path) = state.initial_archive.read().ok().and_then(|g| g.clone()) else {
+        return api_err(StatusCode::NOT_FOUND, "No local archive loaded");
+    };
+    let dest = path
+        .parent()
+        .map(Path::to_path_buf)
+        .unwrap_or_else(|| PathBuf::from("."));
+    let opts = ExtractOptions {
+        smart_extract: req.selected.is_empty(),
+        overwrite: true,
+        password: req.password.filter(|s| !s.is_empty()),
+        selected_entries: req.selected,
+        ..Default::default()
+    };
+    let res = tokio::task::spawn_blocking(move || extract(&path, &dest, &opts, &SecurityPolicy::default()))
+        .await
+        .map_err(|e| e.to_string())
+        .and_then(|r| r.map_err(|e| e.to_string()));
+    match res {
+        Ok(rep) => Json(rep).into_response(),
+        Err(msg) => api_err(StatusCode::BAD_REQUEST, msg),
+    }
+}
+
 /// Build the Axum Router serving both REST API endpoints and embedded Web Workbench assets.
 pub fn build_router() -> Router {
+    build_router_with_state(AppState::default())
+}
+
+/// Build the Axum Router with explicit server state (for preloaded local archive paths).
+pub fn build_router_with_state(state: AppState) -> Router {
     let cors = CorsLayer::new()
         .allow_origin(Any)
         .allow_methods(Any)
@@ -678,6 +814,11 @@ pub fn build_router() -> Router {
 
     Router::new()
         .route("/api/info", get(api_info))
+        .route("/api/initial-archive", get(api_initial_archive))
+        .route("/api/local-inspect", post(api_local_inspect))
+        .route("/api/local-preview", post(api_local_preview))
+        .route("/api/local-test", post(api_local_test))
+        .route("/api/local-extract", post(api_local_extract))
         .route("/api/compress", post(api_compress))
         .route("/api/inspect", post(api_inspect))
         .route("/api/preview", post(api_preview))
@@ -691,11 +832,22 @@ pub fn build_router() -> Router {
         .fallback(static_handler)
         .layer(DefaultBodyLimit::max(512 * 1024 * 1024))
         .layer(cors)
+        .with_state(state)
 }
 
 /// Bind to an ephemeral free loopback port (`127.0.0.1:0`) and spawn the Axum server in-process.
 pub async fn start_embedded_server() -> Result<(SocketAddr, tokio::task::JoinHandle<()>)> {
-    let app = build_router();
+    start_embedded_server_with_file(None).await
+}
+
+/// Bind to `127.0.0.1:0` and optionally preload a local archive opened from Windows Explorer.
+pub async fn start_embedded_server_with_file(
+    initial_archive: Option<PathBuf>,
+) -> Result<(SocketAddr, tokio::task::JoinHandle<()>)> {
+    let state = AppState {
+        initial_archive: Arc::new(RwLock::new(initial_archive)),
+    };
+    let app = build_router_with_state(state);
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
     let addr = listener.local_addr()?;
     let handle = tokio::spawn(async move {

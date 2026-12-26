@@ -1,12 +1,13 @@
-; HyperZip Windows NSIS Installer (Per-User, No Admin Required)
-; Build with: makensis /DAPP_VERSION=1.0.0 installer\HyperZip.nsi
+; HyperZip Windows NSIS Installer (Per-User, No Admin Required, Hang-Free)
+; Build with: makensis /INPUTCHARSET UTF8 /DAPP_VERSION=1.1.0 installer\HyperZip.nsi
 
 !include "MUI2.nsh"
 !include "LogicLib.nsh"
-!include "x64.nsh"
+!include "StrFunc.nsh"
+${StrStr}
 
 !ifndef APP_VERSION
-  !define APP_VERSION "1.0.0"
+  !define APP_VERSION "1.1.0"
 !endif
 
 !define APP_NAME "HyperZip"
@@ -15,12 +16,7 @@
 !define APP_EXE "HyperZip.exe"
 !define CLI_EXE "hyperzip-cli.exe"
 !define REG_UNINSTALL "Software\Microsoft\Windows\CurrentVersion\Uninstall\HyperZip"
-!ifndef WM_SETTINGCHANGE
-  !define WM_SETTINGCHANGE 0x001A
-!endif
-!ifndef HWND_BROADCAST
-  !define HWND_BROADCAST 0xFFFF
-!endif
+!define PROG_ID "HyperZip.Archive"
 
 Name "${APP_NAME} ${APP_VERSION}"
 OutFile "..\dist\HyperZip-Setup-${APP_VERSION}.exe"
@@ -61,6 +57,20 @@ VIAddVersionKey "FileVersion" "${APP_VERSION}"
 VIAddVersionKey "ProductVersion" "${APP_VERSION}"
 VIAddVersionKey "LegalCopyright" "MIT OR Apache-2.0"
 
+; Macro: register an archive extension in "Open With" and 1-click Extract context menu
+!macro RegisterArchiveExt EXT
+  WriteRegStr HKCU "Software\Classes\Applications\${APP_EXE}\SupportedTypes" "${EXT}" ""
+  WriteRegStr HKCU "Software\Classes\${EXT}\OpenWithProgids" "${PROG_ID}" ""
+  WriteRegStr HKCU "Software\Classes\SystemFileAssociations\${EXT}\shell\HyperZipExtract" "" "使用 HyperZip 智能解压"
+  WriteRegStr HKCU "Software\Classes\SystemFileAssociations\${EXT}\shell\HyperZipExtract" "Icon" "$INSTDIR\icon.ico,0"
+  WriteRegStr HKCU "Software\Classes\SystemFileAssociations\${EXT}\shell\HyperZipExtract\command" "" '"$INSTDIR\${APP_EXE}" --extract "%1"'
+!macroend
+
+!macro UnregisterArchiveExt EXT
+  DeleteRegValue HKCU "Software\Classes\${EXT}\OpenWithProgids" "${PROG_ID}"
+  DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\${EXT}\shell\HyperZipExtract"
+!macroend
+
 Section "HyperZip 主程序（必需）" SecMain
   SectionIn RO
   SetOutPath "$INSTDIR"
@@ -92,76 +102,123 @@ Section "创建桌面快捷方式" SecDesktop
   CreateShortCut "$DESKTOP\${APP_NAME}.lnk" "$INSTDIR\${APP_EXE}" "" "$INSTDIR\icon.ico" 0
 SectionEnd
 
+Section "注册右键菜单与「打开方式」" SecContextMenu
+  ; Register ProgID & Applications entry (makes HyperZip show up directly inside Windows 11 "打开方式"!)
+  WriteRegStr HKCU "Software\Classes\${PROG_ID}" "" "HyperZip 压缩包"
+  WriteRegStr HKCU "Software\Classes\${PROG_ID}\DefaultIcon" "" "$INSTDIR\icon.ico,0"
+  WriteRegStr HKCU "Software\Classes\${PROG_ID}\shell\open" "" "用 HyperZip 打开"
+  WriteRegStr HKCU "Software\Classes\${PROG_ID}\shell\open\command" "" '"$INSTDIR\${APP_EXE}" "%1"'
+
+  WriteRegStr HKCU "Software\Classes\Applications\${APP_EXE}" "FriendlyAppName" "HyperZip"
+  WriteRegStr HKCU "Software\Classes\Applications\${APP_EXE}\DefaultIcon" "" "$INSTDIR\icon.ico,0"
+  WriteRegStr HKCU "Software\Classes\Applications\${APP_EXE}\shell\open\command" "" '"$INSTDIR\${APP_EXE}" "%1"'
+
+  ; Supported archive extensions for Open With & 1-click Smart Extract
+  !insertmacro RegisterArchiveExt ".zip"
+  !insertmacro RegisterArchiveExt ".7z"
+  !insertmacro RegisterArchiveExt ".tar"
+  !insertmacro RegisterArchiveExt ".gz"
+  !insertmacro RegisterArchiveExt ".tgz"
+  !insertmacro RegisterArchiveExt ".bz2"
+  !insertmacro RegisterArchiveExt ".tbz2"
+  !insertmacro RegisterArchiveExt ".xz"
+  !insertmacro RegisterArchiveExt ".txz"
+  !insertmacro RegisterArchiveExt ".zst"
+  !insertmacro RegisterArchiveExt ".tzst"
+  !insertmacro RegisterArchiveExt ".lz4"
+  !insertmacro RegisterArchiveExt ".br"
+  !insertmacro RegisterArchiveExt ".lz"
+  !insertmacro RegisterArchiveExt ".cbz"
+
+  ; Cascading submenu on ANY file (classic right-click / Win11 "显示更多选项")
+  WriteRegStr HKCU "Software\Classes\*\shell\HyperZip" "MUIVerb" "HyperZip"
+  WriteRegStr HKCU "Software\Classes\*\shell\HyperZip" "Icon" "$INSTDIR\icon.ico,0"
+  WriteRegStr HKCU "Software\Classes\*\shell\HyperZip" "SubCommands" ""
+  WriteRegStr HKCU "Software\Classes\*\shell\HyperZip\shell\01_open" "" "用 HyperZip 打开并浏览"
+  WriteRegStr HKCU "Software\Classes\*\shell\HyperZip\shell\01_open" "Icon" "$INSTDIR\icon.ico,0"
+  WriteRegStr HKCU "Software\Classes\*\shell\HyperZip\shell\01_open\command" "" '"$INSTDIR\${APP_EXE}" "%1"'
+  WriteRegStr HKCU "Software\Classes\*\shell\HyperZip\shell\02_zip" "" "压缩为 ZIP"
+  WriteRegStr HKCU "Software\Classes\*\shell\HyperZip\shell\02_zip\command" "" '"$INSTDIR\${APP_EXE}" --compress zip "%1"'
+  WriteRegStr HKCU "Software\Classes\*\shell\HyperZip\shell\03_zst" "" "压缩为 TAR.ZST（多线程推荐）"
+  WriteRegStr HKCU "Software\Classes\*\shell\HyperZip\shell\03_zst\command" "" '"$INSTDIR\${APP_EXE}" --compress tar.zst "%1"'
+  WriteRegStr HKCU "Software\Classes\*\shell\HyperZip\shell\04_7z" "" "压缩为 7Z（极限压缩）"
+  WriteRegStr HKCU "Software\Classes\*\shell\HyperZip\shell\04_7z\command" "" '"$INSTDIR\${APP_EXE}" --compress 7z "%1"'
+
+  ; Cascading submenu on ANY folder
+  WriteRegStr HKCU "Software\Classes\Directory\shell\HyperZip" "MUIVerb" "HyperZip"
+  WriteRegStr HKCU "Software\Classes\Directory\shell\HyperZip" "Icon" "$INSTDIR\icon.ico,0"
+  WriteRegStr HKCU "Software\Classes\Directory\shell\HyperZip" "SubCommands" ""
+  WriteRegStr HKCU "Software\Classes\Directory\shell\HyperZip\shell\01_zip" "" "压缩为 ZIP"
+  WriteRegStr HKCU "Software\Classes\Directory\shell\HyperZip\shell\01_zip\command" "" '"$INSTDIR\${APP_EXE}" --compress zip "%1"'
+  WriteRegStr HKCU "Software\Classes\Directory\shell\HyperZip\shell\02_zst" "" "压缩为 TAR.ZST（多线程推荐）"
+  WriteRegStr HKCU "Software\Classes\Directory\shell\HyperZip\shell\02_zst\command" "" '"$INSTDIR\${APP_EXE}" --compress tar.zst "%1"'
+  WriteRegStr HKCU "Software\Classes\Directory\shell\HyperZip\shell\03_7z" "" "压缩为 7Z（极限压缩）"
+  WriteRegStr HKCU "Software\Classes\Directory\shell\HyperZip\shell\03_7z\command" "" '"$INSTDIR\${APP_EXE}" --compress 7z "%1"'
+
+  ; Non-blocking shell icon/menu refresh (SHCNE_ASSOCCHANGED = 0x08000000)
+  System::Call 'Shell32::SHChangeNotify(i 0x08000000, i 0, i 0, i 0)'
+SectionEnd
+
 Section "将 hyperzip-cli 添加到用户 PATH" SecPath
   ReadRegStr $0 HKCU "Environment" "Path"
   ${If} $0 == ""
     WriteRegExpandStr HKCU "Environment" "Path" "$INSTDIR"
   ${Else}
-    StrCpy $1 "$0;"
-    StrLen $2 "$INSTDIR;"
-    ; Append only if not already present (case-insensitive via simple match fallback)
-    Push "$0"
-    Push "$INSTDIR"
-    Call StrContains
-    Pop $3
-    ${If} $3 == ""
+    ${StrStr} $1 "$0" "$INSTDIR"
+    ${If} $1 == ""
       WriteRegExpandStr HKCU "Environment" "Path" "$0;$INSTDIR"
     ${EndIf}
   ${EndIf}
-  SendMessage ${HWND_BROADCAST} ${WM_SETTINGCHANGE} 0 "STR:Environment" /TIMEOUT=5000
+  ; Non-blocking environment broadcast (0ms return, NEVER hangs waiting on background apps!)
+  System::Call 'USER32::SendNotifyMessageW(i 0xffff, i 0x001A, i 0, w "Environment")'
 SectionEnd
-
-; Helper: StrContains (check substring)
-Var /GLOBAL StrContains_HAYSTACK
-Var /GLOBAL StrContains_NEEDLE
-Var /GLOBAL StrContains_RESULT
-Function StrContains
-  Exch $StrContains_NEEDLE
-  Exch
-  Exch $StrContains_HAYSTACK
-  Push $R0
-  Push $R1
-  Push $R2
-  Push $R3
-  StrCpy $StrContains_RESULT ""
-  StrLen $R0 $StrContains_NEEDLE
-  StrLen $R1 $StrContains_HAYSTACK
-  StrCpy $R2 0
-  ${DoWhile} $R2 <= $R1
-    StrCpy $R3 $StrContains_HAYSTACK $R0 $R2
-    ${If} $R3 == $StrContains_NEEDLE
-      StrCpy $StrContains_RESULT $R3
-      ${ExitDo}
-    ${EndIf}
-    IntOp $R2 $R2 + 1
-  ${Loop}
-  Pop $R3
-  Pop $R2
-  Pop $R1
-  Pop $R0
-  Pop $StrContains_HAYSTACK
-  Exch $StrContains_NEEDLE
-  Push $StrContains_RESULT
-FunctionEnd
 
 LangString DESC_SecMain ${LANG_SIMPCHINESE} "安装 HyperZip 桌面客户端与命令行工具（无需管理员权限）。"
 LangString DESC_SecDesktop ${LANG_SIMPCHINESE} "在桌面创建 HyperZip 快捷方式。"
+LangString DESC_SecContextMenu ${LANG_SIMPCHINESE} "将 HyperZip 加入资源管理器右键菜单与「打开方式」（支持一键智能解压与压缩）。"
 LangString DESC_SecPath ${LANG_SIMPCHINESE} "在 PowerShell / CMD 中直接运行 hyperzip-cli 命令。"
 
 LangString DESC_SecMain ${LANG_ENGLISH} "Install HyperZip Desktop App and CLI tool (no admin rights required)."
 LangString DESC_SecDesktop ${LANG_ENGLISH} "Create a Desktop shortcut for HyperZip."
+LangString DESC_SecContextMenu ${LANG_ENGLISH} "Add HyperZip to Explorer context menu and Open With list."
 LangString DESC_SecPath ${LANG_ENGLISH} "Add hyperzip-cli to your user PATH."
 
 !insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN
   !insertmacro MUI_DESCRIPTION_TEXT ${SecMain} $(DESC_SecMain)
   !insertmacro MUI_DESCRIPTION_TEXT ${SecDesktop} $(DESC_SecDesktop)
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecContextMenu} $(DESC_SecContextMenu)
   !insertmacro MUI_DESCRIPTION_TEXT ${SecPath} $(DESC_SecPath)
 !insertmacro MUI_FUNCTION_DESCRIPTION_END
 
 Section "Uninstall"
+  ; Remove shortcuts
   Delete "$DESKTOP\${APP_NAME}.lnk"
   RMDir /r "$SMPROGRAMS\${APP_NAME}"
 
+  ; Remove context menus & Open With registrations
+  !insertmacro UnregisterArchiveExt ".zip"
+  !insertmacro UnregisterArchiveExt ".7z"
+  !insertmacro UnregisterArchiveExt ".tar"
+  !insertmacro UnregisterArchiveExt ".gz"
+  !insertmacro UnregisterArchiveExt ".tgz"
+  !insertmacro UnregisterArchiveExt ".bz2"
+  !insertmacro UnregisterArchiveExt ".tbz2"
+  !insertmacro UnregisterArchiveExt ".xz"
+  !insertmacro UnregisterArchiveExt ".txz"
+  !insertmacro UnregisterArchiveExt ".zst"
+  !insertmacro UnregisterArchiveExt ".tzst"
+  !insertmacro UnregisterArchiveExt ".lz4"
+  !insertmacro UnregisterArchiveExt ".br"
+  !insertmacro UnregisterArchiveExt ".lz"
+  !insertmacro UnregisterArchiveExt ".cbz"
+
+  DeleteRegKey HKCU "Software\Classes\${PROG_ID}"
+  DeleteRegKey HKCU "Software\Classes\Applications\${APP_EXE}"
+  DeleteRegKey HKCU "Software\Classes\*\shell\HyperZip"
+  DeleteRegKey HKCU "Software\Classes\Directory\shell\HyperZip"
+  System::Call 'Shell32::SHChangeNotify(i 0x08000000, i 0, i 0, i 0)'
+
+  ; Remove files & registry uninstall entry
   Delete "$INSTDIR\${APP_EXE}"
   Delete "$INSTDIR\${CLI_EXE}"
   Delete "$INSTDIR\icon.ico"

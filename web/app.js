@@ -29,6 +29,7 @@
 
   let compressFiles = [];
   let currentArchiveFile = null;
+  let localArchiveInfo = null;
   let currentListing = null;
 
   const $ = (id) => document.getElementById(id);
@@ -135,6 +136,20 @@
     .catch(() => {
       $('cpu-info').textContent = '本地引擎离线';
     });
+
+  // Check if Desktop app was launched with a local archive (Open With / right-click)
+  fetch('/api/initial-archive')
+    .then((r) => r.json())
+    .then((init) => {
+      if (init && init.has_file) {
+        localArchiveInfo = init;
+        currentArchiveFile = null;
+        $('inspect-filename').textContent = init.filename || init.path;
+        $('nav-inspect').click();
+        loadArchiveListing();
+      }
+    })
+    .catch(() => {});
 
   // ---------- TAB 1: COMPRESS ----------
   const formatSel = $('compress-format');
@@ -282,28 +297,38 @@
   inspectInput.addEventListener('change', () => {
     if (inspectInput.files.length > 0) {
       currentArchiveFile = inspectInput.files[0];
+      localArchiveInfo = null;
       $('inspect-filename').textContent = currentArchiveFile.name;
       loadArchiveListing();
     }
   });
   $('btn-inspect-reload').addEventListener('click', () => {
-    if (currentArchiveFile) loadArchiveListing();
+    if (currentArchiveFile || localArchiveInfo) loadArchiveListing();
   });
   $('inspect-search').addEventListener('input', renderInspectTable);
 
   async function loadArchiveListing() {
-    if (!currentArchiveFile) return;
+    if (!currentArchiveFile && !localArchiveInfo) return;
     const alertEl = $('inspect-alert');
     alertEl.classList.add('hidden');
     $('preview-drawer').classList.add('hidden');
-    setStatus(`正在读取归档目录：${currentArchiveFile.name}`, true);
-
-    const fd = new FormData();
-    fd.append('file', currentArchiveFile, currentArchiveFile.name);
-    fd.append('password', $('inspect-password').value);
+    const displayName = localArchiveInfo ? (localArchiveInfo.filename || localArchiveInfo.path) : currentArchiveFile.name;
+    setStatus(`正在读取归档目录：${displayName}`, true);
 
     try {
-      const resp = await fetch('/api/inspect', { method: 'POST', body: fd });
+      let resp;
+      if (localArchiveInfo) {
+        resp = await fetch('/api/local-inspect', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ password: $('inspect-password').value }),
+        });
+      } else {
+        const fd = new FormData();
+        fd.append('file', currentArchiveFile, currentArchiveFile.name);
+        fd.append('password', $('inspect-password').value);
+        resp = await fetch('/api/inspect', { method: 'POST', body: fd });
+      }
       const data = await resp.json();
       if (!resp.ok) throw new Error(data.error || '无法解析压缩包');
       currentListing = data;
@@ -373,15 +398,24 @@
   });
 
   async function previewEntry(entryPath) {
-    if (!currentArchiveFile) return;
+    if (!currentArchiveFile && !localArchiveInfo) return;
     setStatus(`正在内存预览：${entryPath}`, true);
-    const fd = new FormData();
-    fd.append('file', currentArchiveFile, currentArchiveFile.name);
-    fd.append('entry', entryPath);
-    fd.append('password', $('inspect-password').value);
 
     try {
-      const resp = await fetch('/api/preview', { method: 'POST', body: fd });
+      let resp;
+      if (localArchiveInfo) {
+        resp = await fetch('/api/local-preview', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ entry: entryPath, password: $('inspect-password').value }),
+        });
+      } else {
+        const fd = new FormData();
+        fd.append('file', currentArchiveFile, currentArchiveFile.name);
+        fd.append('entry', entryPath);
+        fd.append('password', $('inspect-password').value);
+        resp = await fetch('/api/preview', { method: 'POST', body: fd });
+      }
       const data = await resp.json();
       if (!resp.ok) throw new Error(data.error || '预览失败');
 
@@ -404,14 +438,24 @@
   $('preview-close').addEventListener('click', () => $('preview-drawer').classList.add('hidden'));
 
   $('btn-inspect-test').addEventListener('click', async () => {
-    if (!currentArchiveFile) return;
-    setStatus(`正在校验完整性：${currentArchiveFile.name}`, true);
-    const fd = new FormData();
-    fd.append('file', currentArchiveFile, currentArchiveFile.name);
-    fd.append('password', $('inspect-password').value);
+    if (!currentArchiveFile && !localArchiveInfo) return;
+    const displayName = localArchiveInfo ? (localArchiveInfo.filename || localArchiveInfo.path) : currentArchiveFile.name;
+    setStatus(`正在校验完整性：${displayName}`, true);
 
     try {
-      const resp = await fetch('/api/test', { method: 'POST', body: fd });
+      let resp;
+      if (localArchiveInfo) {
+        resp = await fetch('/api/local-test', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ password: $('inspect-password').value }),
+        });
+      } else {
+        const fd = new FormData();
+        fd.append('file', currentArchiveFile, currentArchiveFile.name);
+        fd.append('password', $('inspect-password').value);
+        resp = await fetch('/api/test', { method: 'POST', body: fd });
+      }
       const data = await resp.json();
       if (!resp.ok) throw new Error(data.error || '校验请求失败');
       if (data.ok) {
@@ -436,29 +480,48 @@
   });
 
   $('btn-extract-selected').addEventListener('click', async () => {
-    if (!currentArchiveFile) return;
+    if (!currentArchiveFile && !localArchiveInfo) return;
     const selected = Array.from(document.querySelectorAll('.entry-check:checked')).map((c) => c.value);
-    setStatus(
-      selected.length > 0 ? `正在导出所选 ${selected.length} 个文件...` : '正在完整解压并打包下载...',
-      true
-    );
-
-    const fd = new FormData();
-    fd.append('file', currentArchiveFile, currentArchiveFile.name);
-    fd.append('password', $('inspect-password').value);
-    fd.append('selected', JSON.stringify(selected));
 
     try {
-      const resp = await fetch('/api/extract-download', { method: 'POST', body: fd });
-      if (!resp.ok) {
-        const err = await resp.json().catch(() => ({ error: resp.statusText }));
-        throw new Error(err.error || '解压导出失败');
+      if (localArchiveInfo) {
+        setStatus(
+          selected.length > 0 ? `正在原地解压所选 ${selected.length} 个文件...` : '正在智能解压到原目录...',
+          true
+        );
+        const resp = await fetch('/api/local-extract', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ password: $('inspect-password').value, selected }),
+        });
+        const rep = await resp.json();
+        if (!resp.ok) throw new Error(rep.error || '解压失败');
+        showCard(
+          $('inspect-alert'),
+          `<strong>解压完成！</strong> 已提取 ${rep.files_extracted} 个文件（${fmtBytes(rep.total_bytes)}）到：<br/><code>${escapeHtml(rep.output_dir)}</code>`,
+          'success'
+        );
+        setStatus(`解压完成 -> ${rep.output_dir}`);
+      } else {
+        setStatus(
+          selected.length > 0 ? `正在导出所选 ${selected.length} 个文件...` : '正在完整解压并打包下载...',
+          true
+        );
+        const fd = new FormData();
+        fd.append('file', currentArchiveFile, currentArchiveFile.name);
+        fd.append('password', $('inspect-password').value);
+        fd.append('selected', JSON.stringify(selected));
+        const resp = await fetch('/api/extract-download', { method: 'POST', body: fd });
+        if (!resp.ok) {
+          const err = await resp.json().catch(() => ({ error: resp.statusText }));
+          throw new Error(err.error || '解压导出失败');
+        }
+        const blob = await resp.blob();
+        const fname = parseDownloadFilename(resp, 'extracted.zip');
+        triggerDownload(blob, fname);
+        showCard($('inspect-alert'), `已安全解压并导出：<strong>${escapeHtml(fname)}</strong>`, 'success');
+        setStatus(`导出完成：${fname}`);
       }
-      const blob = await resp.blob();
-      const fname = parseDownloadFilename(resp, 'extracted.zip');
-      triggerDownload(blob, fname);
-      showCard($('inspect-alert'), `已安全解压并导出：<strong>${escapeHtml(fname)}</strong>`, 'success');
-      setStatus(`导出完成：${fname}`);
     } catch (err) {
       showCard($('inspect-alert'), `导出失败：${escapeHtml(err.message)}`, 'error');
       setStatus(`导出失败：${err.message}`);
