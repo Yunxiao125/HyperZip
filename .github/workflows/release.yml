@@ -30,12 +30,18 @@ jobs:
         shell: pwsh
         run: |
           $env:CARGO_TERM_COLOR = "always"
-          cargo build --release -p hyperzip -p hyperzip-desktop
           New-Item -ItemType Directory -Force -Path dist | Out-Null
-          Copy-Item "target/release/HyperZip.exe" "dist/HyperZip.exe"
-          Copy-Item "target/release/hyperzip.exe" "dist/hyperzip-cli.exe"
-          Copy-Item "target/release/HyperZip.exe" "dist/HyperZip-${{ env.APP_VERSION }}-Portable.exe"
-          Copy-Item "target/release/hyperzip.exe" "dist/hyperzip-cli-${{ env.APP_VERSION }}-windows-x64.exe"
+
+          # Build CLI first and copy before building GUI (Windows NTFS is case-insensitive!)
+          cargo build --release -p hyperzip
+          Copy-Item "target/release/hyperzip.exe" "dist/hyperzip-cli.exe" -Force
+          Copy-Item "target/release/hyperzip.exe" "dist/hyperzip-cli-${{ env.APP_VERSION }}-windows-x64.exe" -Force
+
+          # Build native WebView2 Desktop GUI
+          cargo build --release -p hyperzip-desktop
+          Copy-Item "target/release/HyperZip.exe" "dist/HyperZip.exe" -Force
+          Copy-Item "target/release/HyperZip.exe" "dist/HyperZip-${{ env.APP_VERSION }}-Portable.exe" -Force
+          Get-ChildItem dist
 
       - name: Ensure NSIS is installed
         shell: pwsh
@@ -52,7 +58,7 @@ jobs:
       - name: Build NSIS Windows Installer
         shell: pwsh
         run: |
-          makensis /DAPP_VERSION=${{ env.APP_VERSION }} installer/HyperZip.nsi
+          makensis /INPUTCHARSET UTF8 /DAPP_VERSION=${{ env.APP_VERSION }} installer/HyperZip.nsi
           Get-ChildItem dist
 
       - name: Upload Windows artifacts

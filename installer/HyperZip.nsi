@@ -15,8 +15,12 @@
 !define APP_EXE "HyperZip.exe"
 !define CLI_EXE "hyperzip-cli.exe"
 !define REG_UNINSTALL "Software\Microsoft\Windows\CurrentVersion\Uninstall\HyperZip"
-!define WM_SETTINGCHANGE 0x001A
-!define HWND_BROADCAST 0xFFFF
+!ifndef WM_SETTINGCHANGE
+  !define WM_SETTINGCHANGE 0x001A
+!endif
+!ifndef HWND_BROADCAST
+  !define HWND_BROADCAST 0xFFFF
+!endif
 
 Name "${APP_NAME} ${APP_VERSION}"
 OutFile "..\dist\HyperZip-Setup-${APP_VERSION}.exe"
