@@ -198,6 +198,53 @@ pub fn list_archive(path: &Path, password: Option<&str>) -> Result<ArchiveListin
                 });
             }
         }
+        ArchiveFormat::Rar => {
+            let reader = match pw {
+                Some(p) => rar_rs::ArchiveReader::open_with_password(&resolved, p)?,
+                None => rar_rs::ArchiveReader::open(&resolved)?,
+            };
+            for entry in reader.entries() {
+                let is_dir = entry.is_dir();
+                let size = entry.unpacked_size();
+                let comp = entry.packed_size();
+                if entry.is_encrypted() {
+                    encrypted = true;
+                }
+                let ratio = if size > 0 {
+                    (comp as f64 / size as f64) * 100.0
+                } else {
+                    0.0
+                };
+                let mtime = entry.raw_mtime();
+                let modified = if mtime > 0 {
+                    // DOS date/time unpacking for RAR timestamps
+                    let year = ((mtime >> 25) & 0x7f) + 1980;
+                    let month = (mtime >> 21) & 0x0f;
+                    let day = (mtime >> 16) & 0x1f;
+                    let hour = (mtime >> 11) & 0x1f;
+                    let min = (mtime >> 5) & 0x3f;
+                    let sec = (mtime & 0x1f) * 2;
+                    if (1..=12).contains(&month) && (1..=31).contains(&day) {
+                        Some(format!("{year:04}-{month:02}-{day:02} {hour:02}:{min:02}:{sec:02}"))
+                    } else {
+                        None
+                    }
+                } else {
+                    None
+                };
+                entries.push(EntryInfo {
+                    path: normalize_entry_name(entry.name()),
+                    is_dir,
+                    size,
+                    compressed_size: comp,
+                    ratio_percent: ratio,
+                    crc32: entry.crc32().map(|c| format!("{c:08x}")),
+                    method: entry.method_name().to_string(),
+                    encrypted: entry.is_encrypted(),
+                    modified,
+                });
+            }
+        }
         ArchiveFormat::Tar
         | ArchiveFormat::TarGz
         | ArchiveFormat::TarBz2
@@ -351,6 +398,24 @@ pub fn preview_entry(
             found_data.ok_or_else(|| {
                 HyperZipError::InvalidArgument(format!("Entry not found: {target_entry}"))
             })?
+        }
+        ArchiveFormat::Rar => {
+            let mut reader = match pw {
+                Some(p) => rar_rs::ArchiveReader::open_with_password(&resolved, p)?,
+                None => rar_rs::ArchiveReader::open(&resolved)?,
+            };
+            let target = reader
+                .entries()
+                .find(|e| !e.is_dir() && normalize_entry_name(e.name()) == norm_target)
+                .map(|e| (e.id(), e.unpacked_size()))
+                .ok_or_else(|| {
+                    HyperZipError::InvalidArgument(format!("Entry not found: {target_entry}"))
+                })?;
+            let mut data = reader.read_entry(target.0)?;
+            if data.len() > limit {
+                data.truncate(limit);
+            }
+            (data, target.1)
         }
         ArchiveFormat::Tar
         | ArchiveFormat::TarGz

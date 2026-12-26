@@ -27,7 +27,7 @@
 
 | 类别 | 功能 | 说明 |
 | --- | --- | --- |
-| **全格式支持** | 容器格式 | `.zip`、`.7z`、`.tar`、`.tar.zst`、`.tar.gz`、`.tar.xz`、`.tar.bz2`、`.tar.lz4`、`.tar.br`、`.tar.lz` |
+| **全格式支持** | 容器格式 | `.zip`、`.7z`、`.rar`（RAR1.5–4/RAR5/RAR7）、`.tar`、`.tar.zst`、`.tar.gz`、`.tar.xz`、`.tar.bz2`、`.tar.lz4`、`.tar.br`、`.tar.lz` |
 | | 单文件格式 | `.zst`、`.gz`、`.xz`、`.bz2`、`.lz4`、`.br`、`.lz` |
 | | 智能识别 | 扩展名 + 文件魔数（Magic Bytes）双重识别 |
 | **加密与安全** | AES-256 加密 | ZIP 与 7Z 支持 AES-256 加密；7Z 默认加密文件头/文件名 |
@@ -50,10 +50,10 @@
 
 前往 **[GitHub Releases](https://github.com/Yunxiao125/HyperZip/releases)** 直接下载：
 
-- **`HyperZip-Setup-1.2.0.exe`（推荐）**：Windows 安装包，支持自定义目录、开始菜单、桌面快捷方式、**资源管理器右键菜单与「打开方式」**、可选命令行 `PATH` 与完整卸载（**无需管理员权限**）。
-- **`HyperZip-1.2.0-Portable.exe`**：Windows 单文件便携版，双击即用，无需安装。
-- **`hyperzip-cli-1.2.0-windows-x64.exe`**：Windows 独立命令行工具。
-- **`hyperzip-1.2.0-linux-x86_64.tar.zst`**：Linux x86_64 单文件二进制（含内嵌 Web 工作台）。
+- **`HyperZip-Setup-1.3.0.exe`（推荐）**：Windows 安装包，支持自定义目录、开始菜单、桌面快捷方式、**资源管理器右键菜单与「打开方式」**、可选命令行 `PATH` 与完整卸载（**无需管理员权限**）。
+- **`HyperZip-1.3.0-Portable.exe`**：Windows 单文件便携版，双击即用，无需安装。
+- **`hyperzip-cli-1.3.0-windows-x64.exe`**：Windows 独立命令行工具。
+- **`hyperzip-1.3.0-linux-x86_64.tar.zst`**：Linux x86_64 单文件二进制（含内嵌 Web 工作台）。
 
 > **Windows 11 右键说明**：安装时默认勾选「注册右键菜单与『打开方式』」，无需管理员权限或重启资源管理器即可立即在：
 > - **Windows 11 右键 →「打开方式」** 中直接看到 **HyperZip**（带专属图标），选择后直接打开该压缩包进入浏览/预览界面；

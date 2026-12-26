@@ -786,6 +786,7 @@ struct LocalExtractReq {
     password: Option<String>,
     #[serde(default)]
     selected: Vec<String>,
+    dest_dir: Option<String>,
 }
 
 async fn api_local_extract(
@@ -795,9 +796,11 @@ async fn api_local_extract(
     let Some(path) = state.initial_archive.read().ok().and_then(|g| g.clone()) else {
         return api_err(StatusCode::NOT_FOUND, "No local archive loaded");
     };
-    let dest = path
-        .parent()
-        .map(Path::to_path_buf)
+    let dest = req
+        .dest_dir
+        .filter(|s| !s.trim().is_empty())
+        .map(PathBuf::from)
+        .or_else(|| path.parent().map(Path::to_path_buf))
         .unwrap_or_else(|| PathBuf::from("."));
     let opts = ExtractOptions {
         smart_extract: req.selected.is_empty(),
@@ -812,6 +815,31 @@ async fn api_local_extract(
         .and_then(|r| r.map_err(|e| e.to_string()));
     match res {
         Ok(rep) => Json(rep).into_response(),
+        Err(msg) => api_err(StatusCode::BAD_REQUEST, msg),
+    }
+}
+
+#[derive(Deserialize)]
+struct LocalDeleteReq {
+    entries: Vec<String>,
+}
+
+async fn api_local_delete(
+    State(state): State<AppState>,
+    Json(req): Json<LocalDeleteReq>,
+) -> Response {
+    let Some(path) = state.initial_archive.read().ok().and_then(|g| g.clone()) else {
+        return api_err(StatusCode::NOT_FOUND, "No local archive loaded");
+    };
+    if req.entries.is_empty() {
+        return api_err(StatusCode::BAD_REQUEST, "No entries selected");
+    }
+    let res = tokio::task::spawn_blocking(move || hyperzip_core::zip_delete_entries(&path, &req.entries))
+        .await
+        .map_err(|e| e.to_string())
+        .and_then(|r| r.map_err(|e| e.to_string()));
+    match res {
+        Ok(removed) => Json(serde_json::json!({ "removed": removed })).into_response(),
         Err(msg) => api_err(StatusCode::BAD_REQUEST, msg),
     }
 }
@@ -835,6 +863,7 @@ pub fn build_router_with_state(state: AppState) -> Router {
         .route("/api/local-preview", post(api_local_preview))
         .route("/api/local-test", post(api_local_test))
         .route("/api/local-extract", post(api_local_extract))
+        .route("/api/local-delete", post(api_local_delete))
         .route("/api/compress", post(api_compress))
         .route("/api/inspect", post(api_inspect))
         .route("/api/preview", post(api_preview))

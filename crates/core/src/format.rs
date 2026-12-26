@@ -10,6 +10,7 @@ use std::path::Path;
 pub enum ArchiveFormat {
     Zip,
     SevenZ,
+    Rar,
     Tar,
     TarGz,
     TarBz2,
@@ -32,6 +33,7 @@ impl ArchiveFormat {
         match self {
             Self::Zip => "zip",
             Self::SevenZ => "7z",
+            Self::Rar => "rar",
             Self::Tar => "tar",
             Self::TarGz => "tar.gz",
             Self::TarBz2 => "tar.bz2",
@@ -54,6 +56,7 @@ impl ArchiveFormat {
         match self {
             Self::Zip => "ZIP",
             Self::SevenZ => "7Z (LZMA2)",
+            Self::Rar => "RAR (RAR5/RAR4)",
             Self::Tar => "TAR",
             Self::TarGz => "TAR.GZ (Gzip)",
             Self::TarBz2 => "TAR.BZ2 (Bzip2)",
@@ -80,7 +83,7 @@ impl ArchiveFormat {
     }
 
     pub fn supports_encryption(self) -> bool {
-        matches!(self, Self::Zip | Self::SevenZ)
+        matches!(self, Self::Zip | Self::SevenZ | Self::Rar)
     }
 
     pub fn supports_comment(self) -> bool {
@@ -92,6 +95,7 @@ impl ArchiveFormat {
         match norm.as_str() {
             "zip" | "cbz" | "jar" | "whl" | "epub" | "docx" | "xlsx" | "pptx" => Ok(Self::Zip),
             "7z" | "sevenz" | "seven.z" | "7zip" => Ok(Self::SevenZ),
+            "rar" | "cbr" | "rar4" | "rar5" | "rar7" => Ok(Self::Rar),
             "tar" => Ok(Self::Tar),
             "tar.gz" | "tgz" | "targz" => Ok(Self::TarGz),
             "tar.bz2" | "tbz2" | "tbz" | "tarbz2" => Ok(Self::TarBz2),
@@ -151,6 +155,8 @@ impl ArchiveFormat {
             (".cbz", Self::Zip),
             (".jar", Self::Zip),
             (".7z", Self::SevenZ),
+            (".rar", Self::Rar),
+            (".cbr", Self::Rar),
             (".tar", Self::Tar),
             (".gz", Self::Gz),
             (".bz2", Self::Bz2),
@@ -184,6 +190,10 @@ impl ArchiveFormat {
             {
                 return Ok(Some(Self::Zip));
             }
+            // RAR 1.4 legacy: RE~^
+            if header.starts_with(b"RE~^") {
+                return Ok(Some(Self::Rar));
+            }
             // ZSTD: 0x28 0xB5 0x2F 0xFD
             if header.starts_with(&[0x28, 0xB5, 0x2F, 0xFD]) {
                 return Ok(Some(Self::Zst));
@@ -195,6 +205,12 @@ impl ArchiveFormat {
             // LZIP: "LZIP"
             if header.starts_with(b"LZIP") {
                 return Ok(Some(Self::Lz));
+            }
+        }
+        if header.len() >= 7 {
+            // RAR4: 52 61 72 21 1A 07 00 | RAR5/7: 52 61 72 21 1A 07 01 00
+            if header.starts_with(b"Rar!\x1A\x07\x00") || header.starts_with(b"Rar!\x1A\x07\x01") {
+                return Ok(Some(Self::Rar));
             }
         }
         if header.len() >= 6 {
@@ -231,6 +247,7 @@ impl ArchiveFormat {
         let all = [
             Self::Zip,
             Self::SevenZ,
+            Self::Rar,
             Self::TarZst,
             Self::TarGz,
             Self::TarXz,
@@ -294,7 +311,8 @@ pub fn strip_archive_extension(filename: &str) -> String {
     for ext in [
         ".tar.gz", ".tar.bz2", ".tar.xz", ".tar.zst", ".tar.zstd", ".tar.lz4", ".tar.br",
         ".tar.lz", ".tgz", ".tbz2", ".tbz", ".txz", ".tzst", ".tlz4", ".tbr", ".tlz", ".zip",
-        ".cbz", ".jar", ".7z", ".tar", ".gz", ".bz2", ".xz", ".zst", ".zstd", ".lz4", ".br", ".lz",
+        ".cbz", ".jar", ".7z", ".rar", ".cbr", ".tar", ".gz", ".bz2", ".xz", ".zst", ".zstd",
+        ".lz4", ".br", ".lz",
     ] {
         if lower.ends_with(ext) && stripped.len() > ext.len() {
             return stripped[..stripped.len() - ext.len()].to_string();

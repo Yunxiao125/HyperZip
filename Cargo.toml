@@ -13,7 +13,7 @@ default-members = [
 ]
 
 [workspace.package]
-version = "1.2.0"
+version = "1.3.0"
 edition = "2021"
 license = "MIT OR Apache-2.0"
 
@@ -30,6 +30,7 @@ tempfile = "3.15"
 
 # Compression & Archive Engines (pure Rust / bundled C)
 zip = { version = "9.10", default-features = true }
+rar-rs = { version = "0.24", features = ["parallel"] }
 sevenz-rust2 = { version = "0.30", features = ["aes256", "bzip2", "compress", "ppmd", "util", "brotli", "deflate", "lz4", "zstd"] }
 tar = "0.4"
 flate2 = { version = "1.1", default-features = false, features = ["zlib-rs", "runtime_detection"] }

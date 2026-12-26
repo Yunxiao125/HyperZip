@@ -93,6 +93,26 @@ pub fn test_archive(path: &Path, password: Option<&str>) -> Result<TestReport> {
                 Ok(true)
             })?;
         }
+        ArchiveFormat::Rar => {
+            let mut reader = match pw {
+                Some(p) => rar_rs::ArchiveReader::open_with_password(&resolved, p)?,
+                None => rar_rs::ArchiveReader::open(&resolved)?,
+            };
+            let list: Vec<_> = reader
+                .entries()
+                .map(|e| (e.id(), e.name().to_string(), e.is_dir()))
+                .collect();
+            for (id, name, is_dir) in list {
+                entries_checked += 1;
+                if is_dir {
+                    continue;
+                }
+                match reader.read_entry(id) {
+                    Ok(bytes) => bytes_verified += bytes.len() as u64,
+                    Err(e) => errors.push(format!("Entry '{name}' failed: {e}")),
+                }
+            }
+        }
         ArchiveFormat::Tar
         | ArchiveFormat::TarGz
         | ArchiveFormat::TarBz2
@@ -242,6 +262,40 @@ pub fn repair_archive(input: &Path, output: &Path, password: Option<&str>) -> Re
                     Err(e) => {
                         failed += 1;
                         details.push(format!("Corrupt entry index #{i}: {e}"));
+                    }
+                }
+            }
+        }
+        ArchiveFormat::Rar => {
+            let mut reader = match pw {
+                Some(p) => rar_rs::ArchiveReader::open_salvage_with_password(input, p)?,
+                None => rar_rs::ArchiveReader::open_salvage(input)?,
+            };
+            let list: Vec<_> = reader
+                .entries()
+                .map(|e| (e.id(), e.name().to_string(), e.is_dir()))
+                .collect();
+            for (id, raw_name, is_dir) in list {
+                let name = normalize_entry_name(&raw_name);
+                if is_dir {
+                    let _ = out_zip.add_directory(&name, opts);
+                    salvaged += 1;
+                    continue;
+                }
+                match reader.read_entry(id) {
+                    Ok(data) => {
+                        if out_zip.start_file(&name, opts).is_ok()
+                            && io::Write::write_all(&mut out_zip, &data).is_ok()
+                        {
+                            salvaged += 1;
+                        } else {
+                            failed += 1;
+                            details.push(format!("Failed writing salvaged RAR entry '{name}'"));
+                        }
+                    }
+                    Err(e) => {
+                        failed += 1;
+                        details.push(format!("Unreadable RAR entry '{name}': {e}"));
                     }
                 }
             }

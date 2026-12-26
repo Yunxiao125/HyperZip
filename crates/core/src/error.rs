@@ -37,6 +37,9 @@ pub enum HyperZipError {
     #[error("7z error: {0}")]
     SevenZ(String),
 
+    #[error("RAR error: {0}")]
+    Rar(String),
+
     #[error("Walkdir error: {0}")]
     WalkDir(#[from] walkdir::Error),
 
@@ -77,6 +80,22 @@ impl From<sevenz_rust2::Error> for HyperZipError {
             }
         } else {
             HyperZipError::SevenZ(msg)
+        }
+    }
+}
+
+impl From<rar_rs::error::RarError> for HyperZipError {
+    fn from(err: rar_rs::error::RarError) -> Self {
+        let msg = err.to_string();
+        let lower = msg.to_lowercase();
+        if lower.contains("password") || lower.contains("encrypted") {
+            if lower.contains("required") || lower.contains("missing") || lower.contains("no password") {
+                HyperZipError::PasswordRequired
+            } else {
+                HyperZipError::InvalidPassword
+            }
+        } else {
+            HyperZipError::Rar(msg)
         }
     }
 }

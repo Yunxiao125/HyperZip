@@ -394,3 +394,60 @@ fn test_repair_valid_zip_and_mixed_encryption() {
     assert_eq!(rep.entries_salvaged, 2);
     assert_eq!(rep.entries_failed, 0);
 }
+
+#[test]
+fn test_rar_roundtrip_and_magic_detect() {
+    let tmp = TempDir::new().unwrap();
+    let (sample_dir, _) = create_sample_tree(tmp.path());
+    let rar_path = tmp.path().join("test_out.rar");
+
+    let rep = compress(
+        &[sample_dir.clone()],
+        &rar_path,
+        &CompressOptions {
+            format: ArchiveFormat::Rar,
+            level: CompressionLevel::Fast,
+            exclude_patterns: vec!["*.tmp".into(), "node_modules".into()],
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert!(rep.files_count >= 3);
+    assert!(rar_path.exists());
+
+    // Copy to extensionless file to test magic bytes detection
+    let no_ext = tmp.path().join("mystery_rar_blob");
+    fs::copy(&rar_path, &no_ext).unwrap();
+    assert_eq!(ArchiveFormat::detect(&no_ext).unwrap(), ArchiveFormat::Rar);
+
+    let listing = list_archive(&rar_path, None).unwrap();
+    assert!(listing.file_count >= 3);
+
+    let test_rep = test_archive(&rar_path, None).unwrap();
+    assert!(test_rep.ok, "RAR integrity check failed: {:?}", test_rep.errors);
+
+    let preview = preview_entry(&rar_path, "sample_project/README.md", None, 4096).unwrap();
+    assert_eq!(preview.kind, "text");
+    assert!(preview.text_content.unwrap().contains("HyperZip Test"));
+
+    let out_dir = tmp.path().join("rar_ext");
+    extract(
+        &rar_path,
+        &out_dir,
+        &ExtractOptions::default(),
+        &SecurityPolicy::default(),
+    )
+    .unwrap();
+    assert_eq!(
+        fs::read(out_dir.join("sample_project/README.md")).unwrap(),
+        fs::read(sample_dir.join("README.md")).unwrap()
+    );
+    assert_eq!(
+        fs::read(out_dir.join("sample_project/data.bin")).unwrap(),
+        fs::read(sample_dir.join("data.bin")).unwrap()
+    );
+
+    let repaired = tmp.path().join("rar_salvaged.zip");
+    let rrep = repair_archive(&rar_path, &repaired, None).unwrap();
+    assert!(rrep.entries_salvaged >= 3);
+}

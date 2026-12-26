@@ -75,7 +75,8 @@ fn derive_folder_stem(archive_path: &Path) -> String {
     for ext in [
         ".tar.gz", ".tar.bz2", ".tar.xz", ".tar.zst", ".tar.zstd", ".tar.lz4", ".tar.br",
         ".tar.lz", ".tgz", ".tbz2", ".tbz", ".txz", ".tzst", ".tlz4", ".tbr", ".tlz", ".zip",
-        ".cbz", ".jar", ".7z", ".tar", ".gz", ".bz2", ".xz", ".zst", ".zstd", ".lz4", ".br", ".lz",
+        ".cbz", ".jar", ".7z", ".rar", ".cbr", ".tar", ".gz", ".bz2", ".xz", ".zst", ".zstd",
+        ".lz4", ".br", ".lz",
     ] {
         if lower.ends_with(ext) && stripped.len() > ext.len() {
             return stripped[..stripped.len() - ext.len()].to_string();
@@ -182,6 +183,9 @@ pub fn extract(
             }
             ArchiveFormat::SevenZ => {
                 extract_7z(&resolved, &final_dest, pw, &selection, options, policy)
+            }
+            ArchiveFormat::Rar => {
+                extract_rar(&resolved, &final_dest, pw, &selection, options, policy)
             }
             ArchiveFormat::Tar
             | ArchiveFormat::TarGz
@@ -383,6 +387,78 @@ fn extract_7z(
 
     if let Some(err) = policy_err {
         return Err(err);
+    }
+
+    Ok((files, dirs, skipped, total_bytes))
+}
+
+fn extract_rar(
+    path: &Path,
+    dest: &Path,
+    password: Option<&str>,
+    selection: &HashSet<String>,
+    options: &ExtractOptions,
+    policy: &SecurityPolicy,
+) -> Result<(usize, usize, usize, u64)> {
+    let mut reader = match password {
+        Some(p) => rar_rs::ArchiveReader::open_with_password(path, p)?,
+        None => rar_rs::ArchiveReader::open(path)?,
+    };
+
+    let mut files = 0usize;
+    let mut dirs = 0usize;
+    let mut skipped = 0usize;
+    let mut total_bytes = 0u64;
+
+    let entry_list: Vec<_> = reader
+        .entries()
+        .map(|e| (e.id(), e.name().to_string(), e.is_dir(), e.packed_size(), e.unpacked_size()))
+        .collect();
+
+    if let Some(max_entries) = policy.max_entries {
+        if entry_list.len() > max_entries {
+            return Err(HyperZipError::SecurityViolation(format!(
+                "Archive entry count ({}) exceeds safety limit ({max_entries})",
+                entry_list.len()
+            )));
+        }
+    }
+
+    for (id, name, is_dir, packed, unpacked) in entry_list {
+        if !matches_selection(&name, selection) {
+            continue;
+        }
+        check_bomb_ratio(&name, packed, unpacked, policy)?;
+
+        if is_dir {
+            if !options.flatten {
+                let target = safe_join(dest, &name, policy)?;
+                fs::create_dir_all(&target)?;
+                dirs += 1;
+            }
+            continue;
+        }
+
+        let target = build_target_path(dest, &name, options.flatten, policy)?;
+        if target.exists() && !options.overwrite {
+            skipped += 1;
+            continue;
+        }
+        if let Some(parent) = target.parent() {
+            fs::create_dir_all(parent)?;
+        }
+
+        let data = reader.read_entry(id)?;
+        total_bytes += data.len() as u64;
+        if let Some(max_total) = policy.max_total_bytes {
+            if total_bytes > max_total {
+                return Err(HyperZipError::SecurityViolation(format!(
+                    "Extracted size exceeds safety ceiling ({max_total} bytes)"
+                )));
+            }
+        }
+        fs::write(&target, &data)?;
+        files += 1;
     }
 
     Ok((files, dirs, skipped, total_bytes))

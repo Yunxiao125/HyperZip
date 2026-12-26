@@ -170,8 +170,8 @@
     const f = formatSel.value;
     $('zip-method-group').classList.toggle('hidden', f !== 'zip');
     $('comment-group').classList.toggle('hidden', f !== 'zip');
-    $('encrypt-headers-group').classList.toggle('hidden', f !== 'seven_z');
-    $('password-group').classList.toggle('hidden', f !== 'zip' && f !== 'seven_z');
+    $('encrypt-headers-group').classList.toggle('hidden', f !== 'seven_z' && f !== 'rar');
+    $('password-group').classList.toggle('hidden', f !== 'zip' && f !== 'seven_z' && f !== 'rar');
   }
   formatSel.addEventListener('change', syncCompressOptions);
   syncCompressOptions();
@@ -306,21 +306,165 @@
     }
   });
 
-  // ---------- TAB 2: INSPECT & EXTRACT ----------
+  // ---------- TAB 2: CLASSIC EXPLORER-STYLE INSPECT & EXTRACT ----------
+  const FOLDER_SVG = '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M10 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-8l-2-2z"/></svg>';
+  const UP_SVG = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 14 4 9 9 4"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg>';
+  const FILE_SVG = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>';
+
+  let currentDir = '';
+  let sortKey = 'name';
+  let sortAsc = true;
+  let selectedPaths = new Set();
+
+  function inferTypeLabel(name, isDir) {
+    if (isDir) return '文件夹';
+    const dot = name.lastIndexOf('.');
+    if (dot === -1 || dot === name.length - 1) return '文件';
+    const ext = name.slice(dot + 1).toLowerCase();
+    const map = {
+      txt: '文本文件', md: 'Markdown', json: 'JSON 文件', xml: 'XML 文件',
+      csv: 'CSV 表格', log: '日志文件', pdf: 'PDF 文档', ipynb: 'IPYNB 文件',
+      doc: 'Word 文档', docx: 'Word 文档', xls: 'Excel 表格', xlsx: 'Excel 表格',
+      ppt: 'PPT 演示', pptx: 'PPT 演示',
+      png: 'PNG 图片', jpg: 'JPG 图片', jpeg: 'JPG 图片', gif: 'GIF 图片', webp: 'WebP 图片', svg: 'SVG 矢量图', ico: '图标文件',
+      mp4: 'MP4 视频', mkv: 'MKV 视频', webm: 'WebM 视频', mov: 'MOV 视频',
+      mp3: 'MP3 音频', wav: 'WAV 音频', flac: 'FLAC 音频',
+      rs: 'Rust 源码', py: 'Python 脚本', js: 'JS 脚本', ts: 'TS 脚本', html: 'HTML 网页', css: 'CSS 样式',
+      zip: 'ZIP 压缩包', '7z': '7Z 压缩包', rar: 'RAR 压缩包', tar: 'TAR 归档', gz: 'GZ 压缩包', zst: 'ZST 压缩包',
+      exe: '可执行程序', dll: '动态链接库',
+    };
+    return map[ext] || `${ext.toUpperCase()} 文件`;
+  }
+
+  function updateRibbonState() {
+    const hasArchive = Boolean(currentListing);
+    const hasSelection = selectedPaths.size > 0;
+    const isLocalZip = Boolean(localArchiveInfo && currentListing && currentListing.format === 'zip');
+
+    $('btn-inspect-reload').disabled = !(currentArchiveFile || localArchiveInfo);
+    $('btn-inspect-test').disabled = !hasArchive;
+    $('btn-extract-selected').disabled = !hasArchive;
+    $('btn-extract-to').disabled = !hasArchive;
+    $('btn-ribbon-preview').disabled = !hasArchive;
+    $('btn-ribbon-delete').disabled = !(isLocalZip && hasSelection);
+    $('btn-dir-up').disabled = !currentDir;
+  }
+
+  function updateAddressBar() {
+    if (!currentListing) {
+      $('inspect-filename').textContent = '未加载压缩包 — 点击「打开」或拖入 ZIP / 7Z / RAR / TAR.*';
+      return;
+    }
+    const baseName = localArchiveInfo
+      ? (localArchiveInfo.filename || localArchiveInfo.path)
+      : (currentArchiveFile ? currentArchiveFile.name : 'archive');
+    const dirPart = currentDir ? ` \\ ${currentDir.replace(/\/+$/, '').replace(/\//g, ' \\ ')}` : '';
+    const sizeText = currentListing.total_uncompressed > 0
+      ? ` — 解包大小 ${fmtBytes(currentListing.total_uncompressed)}`
+      : '';
+    $('inspect-filename').textContent = `${baseName}${dirPart}${sizeText}`;
+  }
+
+  function updateStatusBar() {
+    if (!currentListing) {
+      $('explorer-status-left').textContent = '就绪 · 支持 ZIP / 7Z / RAR / TAR.* 等 18 种格式';
+      return;
+    }
+    const selInfo = selectedPaths.size > 0 ? `  ·  已选 ${selectedPaths.size} 项` : '';
+    $('explorer-status-left').textContent =
+      `大小: ${fmtBytes(currentListing.archive_size)}  共 ${currentListing.file_count} 个文件  ${currentListing.dir_count} 个文件夹  压缩率 ${currentListing.ratio_percent.toFixed(1)}%${selInfo}`;
+  }
+
   const inspectInput = $('inspect-file-input');
   $('inspect-browse-btn').addEventListener('click', () => inspectInput.click());
   inspectInput.addEventListener('change', () => {
     if (inspectInput.files.length > 0) {
       currentArchiveFile = inspectInput.files[0];
       localArchiveInfo = null;
+      currentDir = '';
+      selectedPaths.clear();
       $('inspect-filename').textContent = currentArchiveFile.name;
       loadArchiveListing();
     }
   });
+
+  // Ribbon shortcuts
+  $('btn-ribbon-add').addEventListener('click', () => $('nav-compress').click());
+  $('btn-ribbon-tools').addEventListener('click', () => $('nav-tools').click());
   $('btn-inspect-reload').addEventListener('click', () => {
     if (currentArchiveFile || localArchiveInfo) loadArchiveListing();
   });
-  $('inspect-search').addEventListener('input', renderInspectTable);
+  $('btn-dir-up').addEventListener('click', () => goParentDir());
+  $('inspect-search').addEventListener('input', () => {
+    selectedPaths.clear();
+    renderInspectTable();
+  });
+  $('inspect-password').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && (currentArchiveFile || localArchiveInfo)) {
+      loadArchiveListing();
+    }
+  });
+
+  function goParentDir() {
+    if (!currentDir) return;
+    const trimmed = currentDir.replace(/\/+$/, '');
+    const idx = trimmed.lastIndexOf('/');
+    currentDir = idx === -1 ? '' : `${trimmed.slice(0, idx)}/`;
+    selectedPaths.clear();
+    $('inspect-select-all').checked = false;
+    updateAddressBar();
+    updateRibbonState();
+    renderInspectTable();
+  }
+
+  // Drag & drop archive directly onto Explorer
+  const explorerDrop = $('explorer-dropzone');
+  ['dragenter', 'dragover'].forEach((ev) => {
+    explorerDrop.addEventListener(ev, (e) => {
+      e.preventDefault();
+      explorerDrop.classList.add('dragover');
+    });
+  });
+  ['dragleave', 'drop'].forEach((ev) => {
+    explorerDrop.addEventListener(ev, (e) => {
+      e.preventDefault();
+      explorerDrop.classList.remove('dragover');
+    });
+  });
+  explorerDrop.addEventListener('drop', (e) => {
+    if (e.dataTransfer?.files?.length) {
+      currentArchiveFile = e.dataTransfer.files[0];
+      localArchiveInfo = null;
+      currentDir = '';
+      selectedPaths.clear();
+      loadArchiveListing();
+    }
+  });
+
+  // Sortable table headers
+  document.querySelectorAll('.explorer-table th.sortable').forEach((th) => {
+    th.addEventListener('click', () => {
+      const k = th.dataset.sort;
+      if (sortKey === k) {
+        sortAsc = !sortAsc;
+      } else {
+        sortKey = k;
+        sortAsc = true;
+      }
+      renderInspectTable();
+    });
+  });
+
+  // Keyboard navigation
+  document.addEventListener('keydown', (e) => {
+    if (!$('tab-inspect').classList.contains('active')) return;
+    const tag = (document.activeElement?.tagName || '').toLowerCase();
+    if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+    if (e.key === 'Backspace' && currentDir) {
+      e.preventDefault();
+      goParentDir();
+    }
+  });
 
   async function loadArchiveListing() {
     if (!currentArchiveFile && !localArchiveInfo) return;
@@ -344,24 +488,22 @@
         fd.append('password', $('inspect-password').value);
         resp = await fetch('/api/inspect', { method: 'POST', body: fd });
       }
+      if (!resp.ok) throw new Error(await parseError(resp, '无法解析压缩包'));
       const data = await resp.json();
-      if (!resp.ok) throw new Error(data.error || '无法解析压缩包');
       currentListing = data;
+      selectedPaths.clear();
+      $('inspect-select-all').checked = false;
 
       const meta = $('inspect-meta');
       meta.innerHTML = `
         <span class="chip">${escapeHtml(data.format_name)}</span>
-        <span class="chip">${data.file_count} 文件 / ${data.dir_count} 目录</span>
-        <span class="chip">包大小 ${fmtBytes(data.archive_size)}</span>
-        <span class="chip">原始 ${fmtBytes(data.total_uncompressed)}</span>
-        <span class="chip">占比 ${data.ratio_percent.toFixed(1)}%</span>
         ${data.encrypted ? '<span class="chip lock">AES 加密</span>' : ''}
-        ${data.comment ? `<span class="chip">注释：${escapeHtml(data.comment)}</span>` : ''}
+        ${data.comment ? `<span class="chip" title="${escapeHtml(data.comment)}">注释</span>` : ''}
       `;
-      meta.classList.remove('hidden');
 
-      $('btn-inspect-test').disabled = false;
-      $('btn-extract-selected').disabled = false;
+      updateAddressBar();
+      updateStatusBar();
+      updateRibbonState();
       renderInspectTable();
       setStatus(`已加载 ${data.entry_count} 条记录 (${data.format_name})`);
     } catch (err) {
@@ -370,46 +512,220 @@
     }
   }
 
+  function buildCurrentFolderItems() {
+    if (!currentListing) return [];
+    const q = $('inspect-search').value.trim().toLowerCase();
+    if (q) {
+      // Search mode: flat list across entire archive
+      return currentListing.entries
+        .filter((e) => e.path.toLowerCase().includes(q))
+        .map((e) => ({
+          displayName: e.path.replace(/\/+$/, ''),
+          fullPath: e.path,
+          isDir: e.is_dir,
+          size: e.size,
+          compressed: e.compressed_size,
+          ratio: e.ratio_percent,
+          modified: e.modified || '—',
+          typeLabel: inferTypeLabel(e.path, e.is_dir),
+          encrypted: e.encrypted,
+        }));
+    }
+
+    // Hierarchical folder view matching classic Explorer UX
+    const prefix = currentDir;
+    const folders = new Map();
+    const files = [];
+
+    for (const e of currentListing.entries) {
+      const clean = e.path.replace(/^\/+/, '');
+      if (!clean.startsWith(prefix)) continue;
+      const rest = clean.slice(prefix.length);
+      if (!rest) continue;
+
+      const slashIdx = rest.indexOf('/');
+      if (slashIdx !== -1) {
+        const folderName = rest.slice(0, slashIdx);
+        const folderPath = `${prefix}${folderName}/`;
+        if (!folders.has(folderName)) {
+          folders.set(folderName, {
+            displayName: folderName,
+            fullPath: folderPath,
+            isDir: true,
+            size: 0,
+            compressed: 0,
+            ratio: 0,
+            modified: e.modified || '—',
+            typeLabel: '文件夹',
+            encrypted: false,
+          });
+        }
+        const fObj = folders.get(folderName);
+        if (!e.is_dir) {
+          fObj.size += e.size || 0;
+          fObj.compressed += e.compressed_size || 0;
+          if (fObj.size > 0 && fObj.compressed > 0) {
+            fObj.ratio = (fObj.compressed / fObj.size) * 100;
+          }
+        }
+      } else if (e.is_dir) {
+        const folderName = rest.replace(/\/+$/, '');
+        if (folderName && !folders.has(folderName)) {
+          folders.set(folderName, {
+            displayName: folderName,
+            fullPath: `${prefix}${folderName}/`,
+            isDir: true,
+            size: 0,
+            compressed: 0,
+            ratio: 0,
+            modified: e.modified || '—',
+            typeLabel: '文件夹',
+            encrypted: false,
+          });
+        }
+      } else {
+        files.push({
+          displayName: rest,
+          fullPath: e.path,
+          isDir: false,
+          size: e.size,
+          compressed: e.compressed_size,
+          ratio: e.ratio_percent,
+          modified: e.modified || '—',
+          typeLabel: inferTypeLabel(rest, false),
+          encrypted: e.encrypted,
+        });
+      }
+    }
+
+    const items = [...folders.values(), ...files];
+    items.sort((a, b) => {
+      if (a.isDir !== b.isDir) return a.isDir ? -1 : 1;
+      let cmp = 0;
+      if (sortKey === 'name') cmp = a.displayName.localeCompare(b.displayName, 'zh-CN');
+      else if (sortKey === 'size') cmp = a.size - b.size;
+      else if (sortKey === 'compressed') cmp = a.compressed - b.compressed;
+      else if (sortKey === 'type') cmp = a.typeLabel.localeCompare(b.typeLabel, 'zh-CN');
+      else if (sortKey === 'modified') cmp = (a.modified || '').localeCompare(b.modified || '');
+      return sortAsc ? cmp : -cmp;
+    });
+    return items;
+  }
+
   function renderInspectTable() {
     const tbody = $('inspect-tbody');
     if (!currentListing) return;
-    const q = $('inspect-search').value.trim().toLowerCase();
-    const rows = currentListing.entries.filter((e) => !q || e.path.toLowerCase().includes(q));
 
-    if (rows.length === 0) {
-      tbody.innerHTML = '<tr class="empty-row"><td colspan="8">没有匹配的条目。</td></tr>';
+    const q = $('inspect-search').value.trim();
+    const items = buildCurrentFolderItems();
+    const rowsHtml = [];
+
+    if (!q && currentDir) {
+      rowsHtml.push(`
+        <tr class="row-up" data-action="up">
+          <td class="col-check"></td>
+          <td colspan="6"><span class="name-cell"><span class="row-icon up">${UP_SVG}</span><span>.. (上级目录)</span></span></td>
+        </tr>
+      `);
+    }
+
+    if (items.length === 0 && !currentDir) {
+      tbody.innerHTML = '<tr class="empty-row"><td colspan="7">没有匹配的条目。</td></tr>';
+      updateRibbonState();
+      updateStatusBar();
       return;
     }
 
-    tbody.innerHTML = rows
-      .map(
-        (e) => `
-        <tr>
+    for (const item of items) {
+      const checked = selectedPaths.has(item.fullPath);
+      const lockMark = item.encrypted ? '[锁] ' : '';
+      rowsHtml.push(`
+        <tr class="${checked ? 'selected-row' : ''}" data-path="${escapeHtml(item.fullPath)}" data-dir="${item.isDir ? '1' : '0'}">
           <td class="col-check">
-            ${e.is_dir ? '' : `<input type="checkbox" class="entry-check" value="${escapeHtml(e.path)}" />`}
+            <input type="checkbox" class="entry-check" value="${escapeHtml(item.fullPath)}" ${checked ? 'checked' : ''} />
           </td>
-          <td class="entry-path ${e.is_dir ? 'entry-dir' : ''}">${e.encrypted ? '[锁] ' : ''}${escapeHtml(e.path)}</td>
-          <td class="num">${e.is_dir ? '—' : fmtBytes(e.size)}</td>
-          <td class="num">${e.is_dir || !e.compressed_size ? '—' : fmtBytes(e.compressed_size)}</td>
-          <td class="num">${e.is_dir || !e.size || !e.compressed_size ? '—' : `${e.ratio_percent.toFixed(1)}%`}</td>
-          <td class="mono">${e.crc32 ? escapeHtml(e.crc32) : '—'}</td>
-          <td>${escapeHtml(e.method)}</td>
-          <td class="col-actions">
-            ${e.is_dir ? '' : `<button type="button" class="btn btn-ghost btn-sm btn-preview" data-entry="${escapeHtml(e.path)}">预览</button>`}
+          <td>
+            <span class="name-cell">
+              <span class="row-icon ${item.isDir ? 'folder' : 'file'}">${item.isDir ? FOLDER_SVG : FILE_SVG}</span>
+              <span title="${escapeHtml(item.fullPath)}">${lockMark}${escapeHtml(item.displayName)}</span>
+            </span>
           </td>
-        </tr>`
-      )
-      .join('');
+          <td class="num">${item.size > 0 ? fmtBytes(item.size) : (item.isDir ? '—' : '0 B')}</td>
+          <td class="num">${item.compressed > 0 ? fmtBytes(item.compressed) : '—'}</td>
+          <td>${escapeHtml(item.typeLabel)}</td>
+          <td class="mono">${escapeHtml(item.modified)}</td>
+          <td class="num">${item.size > 0 && item.compressed > 0 ? `${item.ratio.toFixed(1)}%` : '—'}</td>
+        </tr>
+      `);
+    }
 
-    tbody.querySelectorAll('.btn-preview').forEach((btn) => {
-      btn.addEventListener('click', () => previewEntry(btn.dataset.entry));
+    tbody.innerHTML = rowsHtml.join('');
+
+    const upRow = tbody.querySelector('.row-up');
+    if (upRow) {
+      upRow.addEventListener('dblclick', goParentDir);
+      upRow.addEventListener('click', (e) => {
+        if (e.detail === 1) goParentDir();
+      });
+    }
+
+    tbody.querySelectorAll('tr[data-path]').forEach((tr) => {
+      const path = tr.dataset.path;
+      const isDir = tr.dataset.dir === '1';
+      const cb = tr.querySelector('.entry-check');
+
+      cb.addEventListener('change', (e) => {
+        if (e.target.checked) selectedPaths.add(path);
+        else selectedPaths.delete(path);
+        tr.classList.toggle('selected-row', e.target.checked);
+        updateRibbonState();
+        updateStatusBar();
+      });
+
+      tr.addEventListener('dblclick', () => {
+        if (isDir) {
+          currentDir = path.endsWith('/') ? path : `${path}/`;
+          selectedPaths.clear();
+          $('inspect-select-all').checked = false;
+          updateAddressBar();
+          updateRibbonState();
+          renderInspectTable();
+        } else {
+          previewEntry(path);
+        }
+      });
+
+      tr.addEventListener('click', (e) => {
+        if (e.target.tagName === 'INPUT') return;
+        cb.checked = !cb.checked;
+        if (cb.checked) selectedPaths.add(path);
+        else selectedPaths.delete(path);
+        tr.classList.toggle('selected-row', cb.checked);
+        updateRibbonState();
+        updateStatusBar();
+      });
     });
+
+    updateRibbonState();
+    updateStatusBar();
   }
 
   $('inspect-select-all').addEventListener('change', (e) => {
+    const checked = e.target.checked;
     document.querySelectorAll('.entry-check').forEach((cb) => {
-      cb.checked = e.target.checked;
+      cb.checked = checked;
+      if (checked) selectedPaths.add(cb.value);
+      else selectedPaths.delete(cb.value);
+      cb.closest('tr')?.classList.toggle('selected-row', checked);
     });
+    updateRibbonState();
+    updateStatusBar();
+  });
+
+  $('btn-ribbon-preview').addEventListener('click', () => {
+    const firstFile = Array.from(selectedPaths).find((p) => !p.endsWith('/'))
+      || currentListing?.entries.find((e) => !e.is_dir)?.path;
+    if (firstFile) previewEntry(firstFile);
   });
 
   async function previewEntry(entryPath) {
@@ -431,8 +747,8 @@
         fd.append('password', $('inspect-password').value);
         resp = await fetch('/api/preview', { method: 'POST', body: fd });
       }
+      if (!resp.ok) throw new Error(await parseError(resp, '预览失败'));
       const data = await resp.json();
-      if (!resp.ok) throw new Error(data.error || '预览失败');
 
       $('preview-title').textContent = data.entry_path;
       $('preview-meta').textContent = `${fmtBytes(data.size)} · ${data.mime_type}${data.truncated ? ' · 已截断预览' : ''}`;
@@ -471,8 +787,8 @@
         fd.append('password', $('inspect-password').value);
         resp = await fetch('/api/test', { method: 'POST', body: fd });
       }
+      if (!resp.ok) throw new Error(await parseError(resp, '校验请求失败'));
       const data = await resp.json();
-      if (!resp.ok) throw new Error(data.error || '校验请求失败');
       if (data.ok) {
         showCard(
           $('inspect-alert'),
@@ -494,23 +810,27 @@
     }
   });
 
-  $('btn-extract-selected').addEventListener('click', async () => {
+  async function runExtract(destDir = null) {
     if (!currentArchiveFile && !localArchiveInfo) return;
-    const selected = Array.from(document.querySelectorAll('.entry-check:checked')).map((c) => c.value);
+    const selected = Array.from(selectedPaths);
 
     try {
       if (localArchiveInfo) {
         setStatus(
-          selected.length > 0 ? `正在原地解压所选 ${selected.length} 个文件...` : '正在智能解压到原目录...',
+          selected.length > 0 ? `正在解压所选 ${selected.length} 项...` : '正在智能解压...',
           true
         );
         const resp = await fetch('/api/local-extract', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ password: $('inspect-password').value, selected }),
+          body: JSON.stringify({
+            password: $('inspect-password').value,
+            selected,
+            dest_dir: destDir,
+          }),
         });
+        if (!resp.ok) throw new Error(await parseError(resp, '解压失败'));
         const rep = await resp.json();
-        if (!resp.ok) throw new Error(rep.error || '解压失败');
         showCard(
           $('inspect-alert'),
           `<strong>解压完成！</strong> 已提取 ${rep.files_extracted} 个文件（${fmtBytes(rep.total_bytes)}）到：<br/><code>${escapeHtml(rep.output_dir)}</code>`,
@@ -519,7 +839,7 @@
         setStatus(`解压完成 -> ${rep.output_dir}`);
       } else {
         setStatus(
-          selected.length > 0 ? `正在导出所选 ${selected.length} 个文件...` : '正在完整解压并打包下载...',
+          selected.length > 0 ? `正在导出所选 ${selected.length} 项...` : '正在完整解压并打包下载...',
           true
         );
         const fd = new FormData();
@@ -527,10 +847,7 @@
         fd.append('password', $('inspect-password').value);
         fd.append('selected', JSON.stringify(selected));
         const resp = await fetch('/api/extract-download', { method: 'POST', body: fd });
-        if (!resp.ok) {
-          const err = await resp.json().catch(() => ({ error: resp.statusText }));
-          throw new Error(err.error || '解压导出失败');
-        }
+        if (!resp.ok) throw new Error(await parseError(resp, '解压导出失败'));
         const blob = await resp.blob();
         const fname = parseDownloadFilename(resp, 'extracted.zip');
         triggerDownload(blob, fname);
@@ -538,8 +855,37 @@
         setStatus(`导出完成：${fname}`);
       }
     } catch (err) {
-      showCard($('inspect-alert'), `导出失败：${escapeHtml(err.message)}`, 'error');
-      setStatus(`导出失败：${err.message}`);
+      showCard($('inspect-alert'), `解压失败：${escapeHtml(err.message)}`, 'error');
+      setStatus(`解压失败：${err.message}`);
+    }
+  }
+
+  $('btn-extract-selected').addEventListener('click', () => runExtract(null));
+  $('btn-extract-to').addEventListener('click', () => {
+    if (localArchiveInfo) {
+      const dest = window.prompt('请输入要解压到的目标文件夹路径（留空则解压到压缩包同级目录）：', '');
+      if (dest === null) return;
+      runExtract(dest.trim() || null);
+    } else {
+      runExtract(null);
+    }
+  });
+
+  $('btn-ribbon-delete').addEventListener('click', async () => {
+    if (!localArchiveInfo || selectedPaths.size === 0) return;
+    if (!window.confirm(`确定要从压缩包中删除选中的 ${selectedPaths.size} 项吗？此操作会直接修改原 ZIP 文件。`)) return;
+    try {
+      const resp = await fetch('/api/local-delete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ entries: Array.from(selectedPaths) }),
+      });
+      if (!resp.ok) throw new Error(await parseError(resp, '删除失败'));
+      const data = await resp.json();
+      setStatus(`已删除 ${data.removed} 项`);
+      await loadArchiveListing();
+    } catch (err) {
+      showCard($('inspect-alert'), `删除失败：${escapeHtml(err.message)}`, 'error');
     }
   });
 

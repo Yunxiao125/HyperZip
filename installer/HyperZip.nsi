@@ -7,7 +7,7 @@
 ${StrStr}
 
 !ifndef APP_VERSION
-  !define APP_VERSION "1.2.0"
+  !define APP_VERSION "1.3.0"
 !endif
 
 !define APP_NAME "HyperZip"
@@ -116,6 +116,8 @@ Section "注册右键菜单与「打开方式」" SecContextMenu
   ; Supported archive extensions for Open With & 1-click Smart Extract
   !insertmacro RegisterArchiveExt ".zip"
   !insertmacro RegisterArchiveExt ".7z"
+  !insertmacro RegisterArchiveExt ".rar"
+  !insertmacro RegisterArchiveExt ".cbr"
   !insertmacro RegisterArchiveExt ".tar"
   !insertmacro RegisterArchiveExt ".gz"
   !insertmacro RegisterArchiveExt ".tgz"
@@ -198,6 +200,8 @@ Section "Uninstall"
   ; Remove context menus & Open With registrations
   !insertmacro UnregisterArchiveExt ".zip"
   !insertmacro UnregisterArchiveExt ".7z"
+  !insertmacro UnregisterArchiveExt ".rar"
+  !insertmacro UnregisterArchiveExt ".cbr"
   !insertmacro UnregisterArchiveExt ".tar"
   !insertmacro UnregisterArchiveExt ".gz"
   !insertmacro UnregisterArchiveExt ".tgz"

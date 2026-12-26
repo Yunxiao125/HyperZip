@@ -270,6 +270,7 @@ pub fn compress(inputs: &[PathBuf], output: &Path, options: &CompressOptions) ->
     match options.format {
         ArchiveFormat::Zip => write_zip(&items, output, options, password)?,
         ArchiveFormat::SevenZ => write_7z(&items, output, options, password)?,
+        ArchiveFormat::Rar => write_rar(&items, output, options, password)?,
         ArchiveFormat::Tar => write_tar_raw(&items, File::create(output)?)?,
         ArchiveFormat::TarGz => {
             let enc = flate2::write::GzEncoder::new(
@@ -494,6 +495,39 @@ fn write_7z(
         }
     }
 
+    writer.finish()?;
+    Ok(())
+}
+
+fn write_rar(
+    items: &[CollectedItem],
+    output: &Path,
+    options: &CompressOptions,
+    password: Option<&str>,
+) -> Result<()> {
+    let mut writer_opts = rar_rs::WriterOptions::default();
+    if let Some(pw) = password {
+        writer_opts = writer_opts
+            .password(pw)
+            .encrypt_headers(options.encrypt_headers);
+    }
+    let rar_level = match options.level {
+        CompressionLevel::Store => rar_rs::CompressionLevel::STORE,
+        CompressionLevel::Fastest => rar_rs::CompressionLevel::FASTEST,
+        CompressionLevel::Fast => rar_rs::CompressionLevel::FAST,
+        CompressionLevel::Normal => rar_rs::CompressionLevel::NORMAL,
+        CompressionLevel::Maximum => rar_rs::CompressionLevel::GOOD,
+        CompressionLevel::Ultra => rar_rs::CompressionLevel::BEST,
+    };
+    let entry_opts = rar_rs::EntryWriteOptions::new().compression_level(rar_level);
+
+    let mut writer = rar_rs::ArchiveWriter::create_with(output, writer_opts)?;
+    for item in items {
+        if item.is_dir {
+            continue;
+        }
+        writer.add_path_as_with(&item.disk_path, &item.archive_path, entry_opts.clone())?;
+    }
     writer.finish()?;
     Ok(())
 }
