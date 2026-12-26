@@ -305,21 +305,27 @@ pub fn preview_entry(
     let (buf, total_size) = match format {
         ArchiveFormat::Zip => {
             let mut archive = ZipArchive::new(BufReader::new(File::open(&resolved)?))?;
-            let mut found_idx = None;
-            for i in 0..archive.len() {
-                let raw = archive.by_index_raw(i)?;
-                let raw_name = raw.name()?.to_string();
-                if normalize_entry_name(&raw_name) == norm_target {
-                    found_idx = Some(i);
-                    break;
+            let (idx, is_encrypted) = {
+                let mut found = None;
+                for i in 0..archive.len() {
+                    let raw = archive.by_index_raw(i)?;
+                    let raw_name = raw.name()?.to_string();
+                    if normalize_entry_name(&raw_name) == norm_target {
+                        found = Some((i, raw.encrypted()));
+                        break;
+                    }
                 }
-            }
-            let idx = found_idx.ok_or_else(|| {
-                HyperZipError::InvalidArgument(format!("Entry not found: {target_entry}"))
-            })?;
-            let mut file = match pw {
-                Some(p) => archive.by_index_decrypt(idx, p.as_bytes())?,
-                None => archive.by_index(idx)?,
+                found.ok_or_else(|| {
+                    HyperZipError::InvalidArgument(format!("Entry not found: {target_entry}"))
+                })?
+            };
+            let mut file = if is_encrypted {
+                match pw {
+                    Some(p) => archive.by_index_decrypt(idx, p.as_bytes())?,
+                    None => return Err(HyperZipError::PasswordRequired),
+                }
+            } else {
+                archive.by_index(idx)?
             };
             let total = file.size();
             let mut out = Vec::new();

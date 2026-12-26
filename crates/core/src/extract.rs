@@ -160,12 +160,14 @@ pub fn extract(
     let mut final_dest = output_dir.to_path_buf();
     let mut smart_folder_created = false;
     if options.smart_extract && !format.is_single_file_codec() && selection.is_empty() {
-        let try_pw = candidates.first().and_then(|o| o.as_deref());
-        if let Ok(listing) = list_archive(archive_path, try_pw) {
-            let names: Vec<String> = listing.entries.iter().map(|e| e.path.clone()).collect();
-            if should_create_smart_folder(&names) {
-                final_dest = output_dir.join(derive_folder_stem(archive_path));
-                smart_folder_created = true;
+        for cand in &candidates {
+            if let Ok(listing) = list_archive(archive_path, cand.as_deref()) {
+                let names: Vec<String> = listing.entries.iter().map(|e| e.path.clone()).collect();
+                if should_create_smart_folder(&names) {
+                    final_dest = output_dir.join(derive_folder_stem(archive_path));
+                    smart_folder_created = true;
+                }
+                break;
             }
         }
     }
@@ -245,14 +247,16 @@ fn extract_zip(
     }
 
     for i in 0..archive.len() {
-        let mut entry = if let Some(pw) = password {
-            archive.by_index_decrypt(i, pw.as_bytes())?
-        } else {
+        let is_encrypted = {
             let raw = archive.by_index_raw(i)?;
-            if raw.encrypted() {
-                return Err(HyperZipError::PasswordRequired);
+            raw.encrypted()
+        };
+        let mut entry = if is_encrypted {
+            match password {
+                Some(pw) => archive.by_index_decrypt(i, pw.as_bytes())?,
+                None => return Err(HyperZipError::PasswordRequired),
             }
-            drop(raw);
+        } else {
             archive.by_index(i)?
         };
 

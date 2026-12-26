@@ -141,7 +141,19 @@ fn collect_inputs(inputs: &[PathBuf], excludes: &GlobSet) -> Result<(Vec<Collect
                 size: meta.len(),
             });
         } else if input.is_dir() {
-            for entry in WalkDir::new(input).follow_links(false) {
+            let walker = WalkDir::new(input)
+                .follow_links(false)
+                .into_iter()
+                .filter_entry(|entry| {
+                    let rel = entry.path().strip_prefix(input).unwrap_or(entry.path());
+                    let rel_str = rel
+                        .components()
+                        .map(|c| c.as_os_str().to_string_lossy())
+                        .collect::<Vec<_>>()
+                        .join("/");
+                    rel_str.is_empty() || !excludes.is_match(&rel_str)
+                });
+            for entry in walker {
                 let entry = entry?;
                 let path = entry.path();
                 let rel = path.strip_prefix(input).unwrap_or(path);
@@ -183,6 +195,12 @@ fn collect_inputs(inputs: &[PathBuf], excludes: &GlobSet) -> Result<(Vec<Collect
                 }
             }
         }
+    }
+
+    if items.is_empty() {
+        return Err(HyperZipError::InvalidArgument(
+            "No files remain after applying exclude patterns".into(),
+        ));
     }
 
     Ok((items, files_count, dirs_count, total_bytes))

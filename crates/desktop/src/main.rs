@@ -93,16 +93,14 @@ fn unique_download_path(target: &Path) -> PathBuf {
 
 fn unique_archive_output(input: &Path, fmt: ArchiveFormat) -> PathBuf {
     let parent = input.parent().unwrap_or_else(|| Path::new("."));
+    let raw_name = input
+        .file_name()
+        .map(|s| s.to_string_lossy().to_string())
+        .unwrap_or_else(|| "archive".into());
     let base_name = if input.is_dir() {
-        input
-            .file_name()
-            .map(|s| s.to_string_lossy().to_string())
-            .unwrap_or_else(|| "archive".into())
+        raw_name
     } else {
-        input
-            .file_stem()
-            .map(|s| s.to_string_lossy().to_string())
-            .unwrap_or_else(|| "archive".into())
+        hyperzip_core::strip_archive_extension(&raw_name)
     };
     let candidate = parent.join(format!("{base_name}.{}", fmt.extension()));
     if !candidate.exists() {
@@ -249,7 +247,7 @@ fn main() -> Result<()> {
     let _ = std::fs::create_dir_all(&data_dir);
     let mut web_context = WebContext::new(Some(data_dir));
 
-    let _webview = WebViewBuilder::new_with_web_context(&mut web_context)
+    let _webview = match WebViewBuilder::new_with_web_context(&mut web_context)
         .with_url(&url)
         .with_clipboard(true)
         .with_download_started_handler(|_uri, dest| {
@@ -264,7 +262,20 @@ fn main() -> Result<()> {
             }
             true
         })
-        .build(&window)?;
+        .build(&window)
+    {
+        Ok(wv) => wv,
+        Err(e) => {
+            show_message(
+                "HyperZip — 启动失败",
+                &format!(
+                    "无法初始化 WebView2 界面组件：{e}\n\n请确认系统已安装 Microsoft Edge WebView2 运行时（Windows 10/11 通常已自带）。\n官方下载地址：https://developer.microsoft.com/zh-cn/microsoft-edge/webview2/"
+                ),
+                true,
+            );
+            return Err(e.into());
+        }
+    };
 
     event_loop.run(move |event, _, control_flow| {
         *control_flow = ControlFlow::Wait;

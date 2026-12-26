@@ -18,7 +18,7 @@ pub use bench::{run_benchmark, BenchmarkReport, BenchmarkRow};
 pub use compress::{compress, summarize_compress, CompressOptions, CompressReport};
 pub use error::{HyperZipError, Result};
 pub use extract::{extract, ExtractOptions, ExtractReport};
-pub use format::{ArchiveFormat, CompressionLevel, FormatInfo, ZipMethod};
+pub use format::{strip_archive_extension, ArchiveFormat, CompressionLevel, FormatInfo, ZipMethod};
 pub use hash::{compute_batch_hashes, compute_bytes_hashes, compute_file_hashes, format_bytes, FileHashes};
 pub use inspect::{list_archive, preview_entry, ArchiveListing, EntryInfo, PreviewResult};
 pub use ops::{

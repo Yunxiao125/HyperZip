@@ -94,6 +94,17 @@
     el.classList.remove('hidden');
   }
 
+  async function parseError(resp, fallback) {
+    const text = await resp.text().catch(() => '');
+    if (!text) return fallback || resp.statusText || '请求失败';
+    try {
+      const obj = JSON.parse(text);
+      return obj.error || fallback || text;
+    } catch {
+      return text.slice(0, 200);
+    }
+  }
+
   // Theme toggle
   const savedTheme = localStorage.getItem('hyperzip-theme') || 'light';
   document.documentElement.dataset.theme = savedTheme;
@@ -241,6 +252,11 @@
       showCard(resEl, '请先拖放或选择至少一个文件。', 'error');
       return;
     }
+    const singleCodecs = new Set(['zst', 'gz', 'xz', 'lz4', 'br', 'bz2']);
+    if (singleCodecs.has(formatSel.value) && compressFiles.length > 1) {
+      showCard(resEl, `单文件格式 ${formatSel.value.toUpperCase()} 一次仅支持 1 个文件；多文件请改用 TAR.${formatSel.value.toUpperCase()}、ZIP 或 7Z。`, 'error');
+      return;
+    }
 
     const fd = new FormData();
     compressFiles.forEach((f) => fd.append('files', f, f.name));
@@ -260,8 +276,7 @@
     try {
       const resp = await fetch('/api/compress', { method: 'POST', body: fd });
       if (!resp.ok) {
-        const err = await resp.json().catch(() => ({ error: resp.statusText }));
-        throw new Error(err.error || '压缩失败');
+        throw new Error(await parseError(resp, '操作失败'));
       }
       const report = parseJsonHeader(resp, 'x-hyperzip-report');
       const blob = await resp.blob();

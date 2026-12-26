@@ -88,15 +88,15 @@ impl ArchiveFormat {
     }
 
     pub fn parse(s: &str) -> Result<Self> {
-        let norm = s.trim().trim_start_matches('.').to_lowercase();
+        let norm = s.trim().trim_start_matches('.').to_lowercase().replace('_', ".");
         match norm.as_str() {
             "zip" | "cbz" | "jar" | "whl" | "epub" | "docx" | "xlsx" | "pptx" => Ok(Self::Zip),
-            "7z" | "sevenz" | "7zip" => Ok(Self::SevenZ),
+            "7z" | "sevenz" | "seven.z" | "7zip" => Ok(Self::SevenZ),
             "tar" => Ok(Self::Tar),
             "tar.gz" | "tgz" | "targz" => Ok(Self::TarGz),
             "tar.bz2" | "tbz2" | "tbz" | "tarbz2" => Ok(Self::TarBz2),
             "tar.xz" | "txz" | "tarxz" => Ok(Self::TarXz),
-            "tar.zst" | "tzst" | "tzstd" | "tarzst" => Ok(Self::TarZst),
+            "tar.zst" | "tar.zstd" | "tzst" | "tzstd" | "tarzst" => Ok(Self::TarZst),
             "tar.lz4" | "tlz4" | "tarlz4" => Ok(Self::TarLz4),
             "tar.br" | "tbr" | "tarbr" => Ok(Self::TarBr),
             "tar.lz" | "tlz" | "tarlz" => Ok(Self::TarLz),
@@ -285,6 +285,22 @@ pub fn strip_volume_suffix(filename: &str) -> &str {
         }
     }
     filename
+}
+
+/// Strip compound or single archive extensions (e.g. `backup.tar.zst` -> `backup`).
+pub fn strip_archive_extension(filename: &str) -> String {
+    let stripped = strip_volume_suffix(filename);
+    let lower = stripped.to_lowercase();
+    for ext in [
+        ".tar.gz", ".tar.bz2", ".tar.xz", ".tar.zst", ".tar.zstd", ".tar.lz4", ".tar.br",
+        ".tar.lz", ".tgz", ".tbz2", ".tbz", ".txz", ".tzst", ".tlz4", ".tbr", ".tlz", ".zip",
+        ".cbz", ".jar", ".7z", ".tar", ".gz", ".bz2", ".xz", ".zst", ".zstd", ".lz4", ".br", ".lz",
+    ] {
+        if lower.ends_with(ext) && stripped.len() > ext.len() {
+            return stripped[..stripped.len() - ext.len()].to_string();
+        }
+    }
+    stripped.to_string()
 }
 
 /// Normalized compression level presets shared across all codecs.

@@ -324,3 +324,73 @@ fn test_benchmark_runs() {
         assert!(r.decompress_mb_s > 0.0);
     }
 }
+
+#[test]
+fn test_underscore_format_ids_and_archive_stem() {
+    let cases = [
+        ("zip", ArchiveFormat::Zip),
+        ("seven_z", ArchiveFormat::SevenZ),
+        ("tar_zst", ArchiveFormat::TarZst),
+        ("tar_gz", ArchiveFormat::TarGz),
+        ("tar_xz", ArchiveFormat::TarXz),
+        ("tar_bz2", ArchiveFormat::TarBz2),
+        ("tar_lz4", ArchiveFormat::TarLz4),
+        ("tar_br", ArchiveFormat::TarBr),
+        ("tar_lz", ArchiveFormat::TarLz),
+    ];
+    for (raw, expected) in cases {
+        assert_eq!(ArchiveFormat::parse(raw).unwrap(), expected, "failed for {raw}");
+    }
+
+    assert_eq!(strip_archive_extension("backup.tar.zst"), "backup");
+    assert_eq!(strip_archive_extension("docs.tar.gz"), "docs");
+    assert_eq!(strip_archive_extension("archive.zip.part001"), "archive");
+    assert_eq!(strip_archive_extension("data.7z"), "data");
+}
+
+#[test]
+fn test_repair_valid_zip_and_mixed_encryption() {
+    let tmp = TempDir::new().unwrap();
+    let zip_path = tmp.path().join("mixed.zip");
+
+    // Create a ZIP containing one plain file and one AES-256 encrypted file
+    {
+        let file = fs::File::create(&zip_path).unwrap();
+        let mut zw = zip::ZipWriter::new(file);
+        let plain_opts = zip::write::SimpleFileOptions::default();
+        zw.start_file("plain.txt", plain_opts).unwrap();
+        std::io::Write::write_all(&mut zw, b"public text").unwrap();
+
+        let enc_opts = zip::write::SimpleFileOptions::default()
+            .with_aes_encryption(zip::AesMode::Aes256, "MixPass!1");
+        zw.start_file("secret.txt", enc_opts).unwrap();
+        std::io::Write::write_all(&mut zw, b"private text").unwrap();
+        zw.finish().unwrap();
+    }
+
+    assert!(test_archive(&zip_path, Some("MixPass!1")).unwrap().ok);
+    let p_plain = preview_entry(&zip_path, "plain.txt", None, 1024).unwrap();
+    assert_eq!(p_plain.text_content.as_deref(), Some("public text"));
+    let p_secret = preview_entry(&zip_path, "secret.txt", Some("MixPass!1"), 1024).unwrap();
+    assert_eq!(p_secret.text_content.as_deref(), Some("private text"));
+
+    let out_dir = tmp.path().join("mixed_out");
+    extract(
+        &zip_path,
+        &out_dir,
+        &ExtractOptions {
+            password: Some("MixPass!1".into()),
+            smart_extract: false,
+            ..Default::default()
+        },
+        &SecurityPolicy::default(),
+    )
+    .unwrap();
+    assert_eq!(fs::read_to_string(out_dir.join("plain.txt")).unwrap(), "public text");
+    assert_eq!(fs::read_to_string(out_dir.join("secret.txt")).unwrap(), "private text");
+
+    let repaired = tmp.path().join("repaired.zip");
+    let rep = repair_archive(&zip_path, &repaired, Some("MixPass!1")).unwrap();
+    assert_eq!(rep.entries_salvaged, 2);
+    assert_eq!(rep.entries_failed, 0);
+}

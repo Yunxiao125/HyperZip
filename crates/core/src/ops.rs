@@ -47,8 +47,12 @@ pub fn test_archive(path: &Path, password: Option<&str>) -> Result<TestReport> {
         ArchiveFormat::Zip => {
             let mut archive = ZipArchive::new(BufReader::new(File::open(&resolved)?))?;
             for i in 0..archive.len() {
-                let res = if let Some(p) = pw {
-                    archive.by_index_decrypt(i, p.as_bytes())
+                let is_encrypted = archive.by_index_raw(i).map(|r| r.encrypted()).unwrap_or(false);
+                let res = if is_encrypted {
+                    match pw {
+                        Some(p) => archive.by_index_decrypt(i, p.as_bytes()),
+                        None => archive.by_index(i),
+                    }
                 } else {
                     archive.by_index(i)
                 };
@@ -183,8 +187,12 @@ pub fn repair_archive(input: &Path, output: &Path, password: Option<&str>) -> Re
         ArchiveFormat::Zip => {
             let mut archive = ZipArchive::new(BufReader::new(File::open(input)?))?;
             for i in 0..archive.len() {
-                let res = if let Some(p) = pw {
-                    archive.by_index_decrypt(i, p.as_bytes())
+                let is_encrypted = archive.by_index_raw(i).map(|r| r.encrypted()).unwrap_or(false);
+                let res = if is_encrypted {
+                    match pw {
+                        Some(p) => archive.by_index_decrypt(i, p.as_bytes()),
+                        None => archive.by_index(i),
+                    }
                 } else {
                     archive.by_index(i)
                 };
@@ -306,7 +314,7 @@ pub fn zip_delete_entries(archive_path: &Path, entries_to_remove: &[String]) -> 
     let tmp_path = archive_path.with_extension("zip.hz_tmp");
     let mut removed = 0usize;
 
-    {
+    let res: Result<usize> = (|| {
         let mut src = ZipArchive::new(BufReader::new(File::open(archive_path)?))?;
         let mut dst = ZipWriter::new(BufWriter::new(File::create(&tmp_path)?));
         if !src.comment().is_empty() {
@@ -324,8 +332,20 @@ pub fn zip_delete_entries(archive_path: &Path, entries_to_remove: &[String]) -> 
             dst.raw_copy_file(entry)?;
         }
         dst.finish()?;
-    }
+        Ok(removed)
+    })();
 
-    fs::rename(&tmp_path, archive_path)?;
-    Ok(removed)
+    match res {
+        Ok(count) => {
+            if let Err(e) = fs::rename(&tmp_path, archive_path) {
+                let _ = fs::remove_file(&tmp_path);
+                return Err(e.into());
+            }
+            Ok(count)
+        }
+        Err(e) => {
+            let _ = fs::remove_file(&tmp_path);
+            Err(e)
+        }
+    }
 }

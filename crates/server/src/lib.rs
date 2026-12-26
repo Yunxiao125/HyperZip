@@ -6,8 +6,9 @@ use axum::routing::{get, post};
 use axum::{Json, Router};
 use hyperzip_core::{
     compress, compute_file_hashes, convert_archive, extract, list_archive, parse_byte_size,
-    preview_entry, repair_archive, run_benchmark, split_file, test_archive, ArchiveFormat,
-    CompressOptions, CompressionLevel, ExtractOptions, SecurityPolicy, ZipMethod,
+    preview_entry, repair_archive, run_benchmark, split_file, strip_archive_extension,
+    test_archive, ArchiveFormat, CompressOptions, CompressionLevel, ExtractOptions,
+    SecurityPolicy, ZipMethod,
 };
 use rust_embed::Embed;
 use serde::{Deserialize, Serialize};
@@ -66,6 +67,30 @@ fn sanitize_filename(raw: &str) -> String {
     } else {
         cleaned
     }
+}
+
+fn unique_dest(dir: &Path, filename: &str) -> PathBuf {
+    let target = dir.join(filename);
+    if !target.exists() {
+        return target;
+    }
+    let p = Path::new(filename);
+    let stem = p.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| "file".into());
+    let ext = p.extension().map(|s| format!(".{}", s.to_string_lossy())).unwrap_or_default();
+    for i in 1..10_000 {
+        let candidate = dir.join(format!("{stem} ({i}){ext}"));
+        if !candidate.exists() {
+            return candidate;
+        }
+    }
+    target
+}
+
+fn archive_stem(path: &Path, fallback: &str) -> String {
+    path.file_name()
+        .map(|n| strip_archive_extension(&n.to_string_lossy()))
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| fallback.into())
 }
 
 fn file_download_response(
@@ -170,7 +195,7 @@ async fn api_compress(mut multipart: Multipart) -> Response {
                 Ok(b) => b,
                 Err(e) => return api_err(StatusCode::BAD_REQUEST, format!("Upload error: {e}")),
             };
-            let dest = in_dir.join(&fname);
+            let dest = unique_dest(&in_dir, &fname);
             if let Err(e) = fs::write(&dest, &data) {
                 return api_err(StatusCode::INTERNAL_SERVER_ERROR, e.to_string());
             }
@@ -416,10 +441,7 @@ async fn api_extract_download(mut multipart: Multipart) -> Response {
     };
     let selected_entries: Vec<String> = serde_json::from_str(&selected_json).unwrap_or_default();
     let extract_dir = tmp.path().join("extracted");
-    let bundle_name = format!(
-        "{}_extracted.zip",
-        path.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| "files".into())
-    );
+    let bundle_name = format!("{}_extracted.zip", archive_stem(&path, "files"));
     let bundle_path = tmp.path().join(&bundle_name);
 
     let res = tokio::task::spawn_blocking(move || {
@@ -486,10 +508,7 @@ async fn api_convert(mut multipart: Multipart) -> Response {
         Err(e) => return api_err(StatusCode::BAD_REQUEST, e.to_string()),
     };
     let level = CompressionLevel::parse(&level_str).unwrap_or(CompressionLevel::Normal);
-    let stem = path
-        .file_stem()
-        .map(|s| s.to_string_lossy().to_string())
-        .unwrap_or_else(|| "converted".into());
+    let stem = archive_stem(&path, "converted");
     let out_filename = format!("{stem}_converted.{}", format.extension());
     let out_path = tmp.path().join(&out_filename);
 
@@ -537,10 +556,7 @@ async fn api_repair(mut multipart: Multipart) -> Response {
     let Some(path) = file_path else {
         return api_err(StatusCode::BAD_REQUEST, "No archive uploaded");
     };
-    let stem = path
-        .file_stem()
-        .map(|s| s.to_string_lossy().to_string())
-        .unwrap_or_else(|| "archive".into());
+    let stem = archive_stem(&path, "archive");
     let out_filename = format!("{stem}_repaired.zip");
     let out_path = tmp.path().join(&out_filename);
 
