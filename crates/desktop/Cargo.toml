@@ -1,0 +1,23 @@
+[package]
+name = "hyperzip-desktop"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Native lightweight desktop GUI for HyperZip powered by OS WebView2 (wry + tao)."
+
+[[bin]]
+name = "HyperZip"
+path = "src/main.rs"
+
+[dependencies]
+hyperzip-core = { path = "../core" }
+hyperzip-server = { path = "../server" }
+anyhow.workspace = true
+tokio.workspace = true
+tao.workspace = true
+wry.workspace = true
+dirs.workspace = true
+image.workspace = true
+
+[target.'cfg(windows)'.build-dependencies]
+winres.workspace = true

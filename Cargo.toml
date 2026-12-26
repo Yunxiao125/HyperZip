@@ -1,0 +1,67 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/core",
+    "crates/server",
+    "crates/cli",
+    "crates/desktop",
+]
+default-members = [
+    "crates/core",
+    "crates/server",
+    "crates/cli",
+]
+
+[workspace.package]
+version = "1.0.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+
+[workspace.dependencies]
+anyhow = "1.0"
+thiserror = "2.0"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+chrono = { version = "0.4", features = ["serde"] }
+rayon = "1.10"
+walkdir = "2.5"
+globset = "0.4"
+tempfile = "3.15"
+
+# Compression & Archive Engines (pure Rust / bundled C)
+zip = { version = "9.10", default-features = true }
+sevenz-rust2 = { version = "0.30", features = ["aes256", "bzip2", "compress", "ppmd", "util", "brotli", "deflate", "lz4", "zstd"] }
+tar = "0.4"
+flate2 = { version = "1.1", default-features = false, features = ["zlib-rs", "runtime_detection"] }
+bzip2 = "0.6"
+lzma-rust2 = { version = "0.27", features = ["std", "encoder", "optimization", "lzip", "xz"] }
+zstd = { version = "0.14", features = ["zstdmt"] }
+lz4_flex = "1.0"
+brotli = "9.1"
+
+# Hashing & Security
+crc32fast = "1.4"
+md-5 = "0.10"
+sha2 = "0.10"
+blake3 = "1.8"
+hex = "0.4"
+
+# CLI, Web Server & Desktop Shell
+clap = { version = "4.6", features = ["derive"] }
+axum = { version = "0.8", features = ["multipart"] }
+tokio = { version = "1.43", features = ["full"] }
+tower-http = { version = "0.7", features = ["cors", "limit"] }
+rust-embed = { version = "8.14", features = ["debug-embed"] }
+mime_guess = "2.0"
+base64 = "0.22"
+tao = "0.38"
+wry = "0.58"
+dirs = "7.0"
+image = { version = "0.25", default-features = false, features = ["png"] }
+winres = "0.1"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = "symbols"

@@ -1,0 +1,7 @@
+/target
+/dist
+Cargo.lock
+*.hz_tmp
+*.hzvol.json
+.DS_Store
+Thumbs.db

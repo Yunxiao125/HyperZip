@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HyperZip — 高性能全格式压（解压）缩工作台</title>
+  <link rel="icon" type="image/png" href="/logo.png" />
+  <meta name="description" content="HyperZip 是基于 Rust 构建的下一代高性能压缩与解压工具，支持 ZIP、7Z、TAR.ZST、GZ、BZ2、XZ、LZ4、Brotli、Lzip、AES-256 加密、智能解压、免解压预览、分卷合并、校验修复与实时基准测试。" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Sidebar Navigation -->
+    <aside class="sidebar" aria-label="主导航">
+      <div class="brand">
+        <div class="brand-mark">
+          <img src="/logo.png" alt="HyperZip Logo" class="brand-logo" />
+        </div>
+        <div class="brand-text">
+          <span class="brand-name">HyperZip</span>
+          <span class="brand-sub">Rust Engine v1.0</span>
+        </div>
+      </div>
+
+      <nav class="nav-list" role="tablist">
+        <button class="nav-item active" data-tab="compress" id="nav-compress" role="tab" aria-selected="true">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
+          <span>压缩打包</span>
+        </button>
+        <button class="nav-item" data-tab="inspect" id="nav-inspect" role="tab" aria-selected="false">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/><line x1="12" y1="11" x2="12" y2="17"/><polyline points="9 14 12 17 15 14"/></svg>
+          <span>浏览与解压</span>
+        </button>
+        <button class="nav-item" data-tab="tools" id="nav-tools" role="tab" aria-selected="false">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg>
+          <span>转换 / 校验 / 修复</span>
+        </button>
+        <button class="nav-item" data-tab="volume" id="nav-volume" role="tab" aria-selected="false">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          <span>分卷与哈希</span>
+        </button>
+        <button class="nav-item" data-tab="bench" id="nav-bench" role="tab" aria-selected="false">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+          <span>算法基准测试</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="system-meta" id="system-meta">
+          <span class="meta-dot"></span>
+          <span id="cpu-info">检测引擎中...</span>
+        </div>
+        <button class="theme-toggle" id="theme-toggle" type="button" title="切换浅色/深色主题">
+          <svg id="theme-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+          <span id="theme-label">深色模式</span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- Main Content -->
+    <main class="main-area">
+      <header class="topbar">
+        <div>
+          <h1 id="page-title">压缩打包</h1>
+          <p class="subtitle" id="page-subtitle">支持 ZIP、7Z、TAR.ZST、GZ、BZ2、XZ、LZ4、Brotli、Lzip 全格式与 AES-256 加密分卷</p>
+        </div>
+        <div class="topbar-actions">
+          <span class="status-pill" id="engine-status">就绪</span>
+        </div>
+      </header>
+
+      <!-- TAB 1: COMPRESS -->
+      <section class="tab-panel active" id="tab-compress">
+        <div class="split-grid">
+          <div class="panel">
+            <div class="panel-header">
+              <h2>选择文件</h2>
+              <button class="btn btn-ghost btn-sm" id="compress-clear-files" type="button">清空</button>
+            </div>
+            <div class="dropzone" id="compress-dropzone">
+              <input type="file" id="compress-file-input" multiple hidden />
+              <div class="dropzone-icon" aria-hidden="true">
+                <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+              </div>
+              <p class="dropzone-title">拖放文件到此处，或 <button type="button" class="link-btn" id="compress-browse-btn">浏览选择</button></p>
+              <p class="dropzone-hint">支持同时打包多个文件，上传仅在本机内存/临时目录中处理</p>
+            </div>
+            <ul class="file-list" id="compress-file-list"></ul>
+
+            <div class="field-group mt-md">
+              <label for="compress-output-name">输出文件名（不含扩展名）</label>
+              <input type="text" id="compress-output-name" class="input" value="archive" placeholder="例如 backup_2026" />
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-header">
+              <h2>压缩参数</h2>
+            </div>
+
+            <div class="form-grid">
+              <div class="field-group">
+                <label for="compress-format">目标格式</label>
+                <select id="compress-format" class="select">
+                  <option value="zip">ZIP (.zip) — 通用 / AES-256</option>
+                  <option value="seven_z">7Z (.7z) — LZMA2 极限压缩 / 加密文件头</option>
+                  <option value="tar_zst" selected>TAR.ZST (.tar.zst) — 多线程极速推荐</option>
+                  <option value="tar_gz">TAR.GZ (.tar.gz) — Linux 标准</option>
+                  <option value="tar_xz">TAR.XZ (.tar.xz) — 高压缩率</option>
+                  <option value="tar_bz2">TAR.BZ2 (.tar.bz2) — Bzip2</option>
+                  <option value="tar_lz4">TAR.LZ4 (.tar.lz4) — 吞吐量之王</option>
+                  <option value="tar_br">TAR.BR (.tar.br) — Brotli</option>
+                  <option value="tar_lz">TAR.LZ (.tar.lz) — Lzip</option>
+                  <option value="tar">TAR (.tar) — 仅打包</option>
+                  <option value="zst">ZST (.zst) — 单文件</option>
+                  <option value="gz">GZ (.gz) — 单文件</option>
+                  <option value="xz">XZ (.xz) — 单文件</option>
+                  <option value="lz4">LZ4 (.lz4) — 单文件</option>
+                  <option value="br">BR (.br) — 单文件</option>
+                  <option value="bz2">BZ2 (.bz2) — 单文件</option>
+                </select>
+              </div>
+
+              <div class="field-group" id="zip-method-group">
+                <label for="compress-zip-method">ZIP 内部算法</label>
+                <select id="compress-zip-method" class="select">
+                  <option value="deflate">Deflate（最高兼容）</option>
+                  <option value="zstd">Zstd（更快更高压缩率）</option>
+                  <option value="bzip2">Bzip2</option>
+                  <option value="lzma">LZMA</option>
+                  <option value="store">Store（仅存储）</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="field-group">
+              <div class="label-row">
+                <label for="compress-level">压缩级别</label>
+                <span class="mono-badge" id="compress-level-label">Normal (5)</span>
+              </div>
+              <input type="range" id="compress-level" min="0" max="5" step="1" value="3" class="range" />
+              <div class="range-ticks">
+                <span>仅存储</span><span>极速</span><span>快速</span><span>标准</span><span>最大</span><span>极限</span>
+              </div>
+            </div>
+
+            <div class="form-grid">
+              <div class="field-group" id="password-group">
+                <label for="compress-password">AES-256 密码（可选，ZIP / 7Z）</label>
+                <input type="password" id="compress-password" class="input" placeholder="留空则不加密" autocomplete="new-password" />
+              </div>
+              <div class="field-group">
+                <label for="compress-split">分卷大小（可选）</label>
+                <input type="text" id="compress-split" class="input" placeholder="如 10MB、100MB、512KB" />
+              </div>
+            </div>
+
+            <div class="field-group" id="encrypt-headers-group">
+              <label class="checkbox-row">
+                <input type="checkbox" id="compress-encrypt-headers" checked />
+                <span>加密文件名列表（7Z 文件头 AES-256 加密）</span>
+              </label>
+            </div>
+
+            <div class="form-grid">
+              <div class="field-group">
+                <label for="compress-excludes">排除规则（逗号分隔）</label>
+                <input type="text" id="compress-excludes" class="input" placeholder="*.tmp, .DS_Store, node_modules" />
+              </div>
+              <div class="field-group" id="comment-group">
+                <label for="compress-comment">压缩包注释（ZIP）</label>
+                <input type="text" id="compress-comment" class="input" placeholder="可选备注信息" />
+              </div>
+            </div>
+
+            <div class="action-bar">
+              <button class="btn btn-primary" id="btn-compress-run" type="button">
+                <span>开始压缩并下载</span>
+              </button>
+            </div>
+
+            <div class="result-card hidden" id="compress-result"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: INSPECT & EXTRACT -->
+      <section class="tab-panel" id="tab-inspect">
+        <div class="panel">
+          <div class="inspect-toolbar">
+            <div class="inspect-upload">
+              <input type="file" id="inspect-file-input" hidden />
+              <button class="btn btn-primary" id="inspect-browse-btn" type="button">打开压缩包</button>
+              <span class="file-badge" id="inspect-filename">未加载文件</span>
+            </div>
+            <div class="inspect-controls">
+              <input type="password" id="inspect-password" class="input input-sm" placeholder="加密密码（可选）" />
+              <input type="text" id="inspect-search" class="input input-sm" placeholder="搜索包内文件..." />
+              <button class="btn btn-ghost btn-sm" id="btn-inspect-reload" type="button">重新读取</button>
+              <button class="btn btn-secondary btn-sm" id="btn-inspect-test" type="button" disabled>完整性校验</button>
+              <button class="btn btn-primary btn-sm" id="btn-extract-selected" type="button" disabled>导出/解压所选</button>
+            </div>
+          </div>
+
+          <div class="meta-strip hidden" id="inspect-meta"></div>
+          <div class="result-card hidden" id="inspect-alert"></div>
+
+          <div class="inspect-layout">
+            <div class="table-wrap">
+              <table class="data-table" id="inspect-table">
+                <thead>
+                  <tr>
+                    <th class="col-check"><input type="checkbox" id="inspect-select-all" title="全选" /></th>
+                    <th>文件名 / 路径</th>
+                    <th class="num">原始大小</th>
+                    <th class="num">压缩后</th>
+                    <th class="num">压缩率</th>
+                    <th>CRC32</th>
+                    <th>算法</th>
+                    <th class="col-actions">操作</th>
+                  </tr>
+                </thead>
+                <tbody id="inspect-tbody">
+                  <tr class="empty-row">
+                    <td colspan="8">点击左上角「打开压缩包」，无需解压即可浏览目录、检查 CRC32、在线预览文本/图片或选择性导出。</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <aside class="preview-drawer hidden" id="preview-drawer">
+              <div class="preview-header">
+                <div>
+                  <h3 id="preview-title">文件预览</h3>
+                  <span class="preview-meta" id="preview-meta"></span>
+                </div>
+                <button class="btn btn-ghost btn-sm" id="preview-close" type="button">关闭</button>
+              </div>
+              <div class="preview-body" id="preview-body"></div>
+            </aside>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 3: CONVERT / TEST / REPAIR -->
+      <section class="tab-panel" id="tab-tools">
+        <div class="split-grid">
+          <div class="panel">
+            <div class="panel-header">
+              <h2>格式一键转换</h2>
+            </div>
+            <p class="panel-desc">将现有压缩包无损转换为更高效的新格式（如 ZIP → TAR.ZST 或 7Z）。</p>
+            <div class="field-group">
+              <label for="convert-file">选择源压缩包</label>
+              <input type="file" id="convert-file" class="input" />
+            </div>
+            <div class="form-grid">
+              <div class="field-group">
+                <label for="convert-format">目标格式</label>
+                <select id="convert-format" class="select">
+                  <option value="tar_zst">TAR.ZST (.tar.zst)</option>
+                  <option value="seven_z">7Z (.7z)</option>
+                  <option value="zip">ZIP (.zip)</option>
+                  <option value="tar_xz">TAR.XZ (.tar.xz)</option>
+                  <option value="tar_gz">TAR.GZ (.tar.gz)</option>
+                  <option value="tar_bz2">TAR.BZ2 (.tar.bz2)</option>
+                  <option value="tar_lz4">TAR.LZ4 (.tar.lz4)</option>
+                  <option value="tar_br">TAR.BR (.tar.br)</option>
+                </select>
+              </div>
+              <div class="field-group">
+                <label for="convert-level">压缩级别</label>
+                <select id="convert-level" class="select">
+                  <option value="fastest">极速 (1)</option>
+                  <option value="fast">快速 (3)</option>
+                  <option value="normal" selected>标准 (5)</option>
+                  <option value="maximum">最大 (7)</option>
+                  <option value="ultra">极限 (9)</option>
+                </select>
+              </div>
+            </div>
+            <div class="form-grid">
+              <div class="field-group">
+                <label for="convert-in-pw">源包密码（可选）</label>
+                <input type="password" id="convert-in-pw" class="input" placeholder="如源文件加密" />
+              </div>
+              <div class="field-group">
+                <label for="convert-out-pw">新包密码（可选，ZIP/7Z）</label>
+                <input type="password" id="convert-out-pw" class="input" placeholder="留空不加密" />
+              </div>
+            </div>
+            <button class="btn btn-primary" id="btn-convert-run" type="button">转换并下载</button>
+            <div class="result-card hidden" id="convert-result"></div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-header">
+              <h2>损坏包抢救与修复</h2>
+            </div>
+            <p class="panel-desc">对受损、截断或部分坏块的 ZIP / TAR 压缩包执行逐项抢救，最大限度挽回完好数据并生成干净的新 ZIP。</p>
+            <div class="field-group">
+              <label for="repair-file">选择待修复压缩包</label>
+              <input type="file" id="repair-file" class="input" />
+            </div>
+            <div class="field-group">
+              <label for="repair-pw">压缩包密码（可选）</label>
+              <input type="password" id="repair-pw" class="input" placeholder="如加密请填写密码" />
+            </div>
+            <button class="btn btn-primary" id="btn-repair-run" type="button">执行修复并下载</button>
+            <div class="result-card hidden" id="repair-result"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 4: VOLUME & HASH -->
+      <section class="tab-panel" id="tab-volume">
+        <div class="split-grid">
+          <div class="panel">
+            <div class="panel-header">
+              <h2>多算法哈希校验</h2>
+            </div>
+            <p class="panel-desc">单遍流式计算 <strong>CRC32、MD5、SHA-256、BLAKE3</strong>，支持粘贴期望值一键比对。</p>
+            <div class="field-group">
+              <label for="hash-file">选择文件</label>
+              <input type="file" id="hash-file" class="input" />
+            </div>
+            <div class="field-group">
+              <label for="hash-expected">期望校验值（可选，自动识别长度）</label>
+              <input type="text" id="hash-expected" class="input mono-input" placeholder="粘贴 CRC32 / MD5 / SHA-256 / BLAKE3 进行核对" />
+            </div>
+            <button class="btn btn-primary" id="btn-hash-run" type="button">计算校验值</button>
+            <div class="result-card hidden" id="hash-result"></div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-header">
+              <h2>文件分卷与合并</h2>
+            </div>
+            <p class="panel-desc">将大文件拆分为带 <code>.hzvol.json</code> 校验清单的 <code>.part001</code> 分卷包，并可无损还原与验证 SHA-256。</p>
+            <div class="field-group">
+              <label for="split-file">选择要分卷的文件</label>
+              <input type="file" id="split-file" class="input" />
+            </div>
+            <div class="field-group">
+              <label for="split-size">每卷大小</label>
+              <input type="text" id="split-size" class="input" value="1MB" placeholder="如 512KB、10MB、100MB" />
+            </div>
+            <button class="btn btn-primary" id="btn-split-run" type="button">分卷并打包下载</button>
+            <div class="result-card hidden" id="split-result"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 5: BENCHMARK -->
+      <section class="tab-panel" id="tab-bench">
+        <div class="panel">
+          <div class="bench-toolbar">
+            <div>
+              <h2>实时算法基准测试</h2>
+              <p class="panel-desc">直接调用本机 Rust 核心引擎，实测 LZ4、Zstd、Gzip (zlib-rs)、Brotli、Bzip2、XZ (LZMA2) 的压缩率与读写吞吐量。</p>
+            </div>
+            <div class="bench-controls">
+              <select id="bench-size" class="select select-sm">
+                <option value="2">2 MiB 语料</option>
+                <option value="4" selected>4 MiB 语料</option>
+                <option value="8">8 MiB 语料</option>
+                <option value="16">16 MiB 语料</option>
+              </select>
+              <button class="btn btn-primary" id="btn-bench-run" type="button">运行基准测试</button>
+            </div>
+          </div>
+
+          <div class="bench-charts hidden" id="bench-charts">
+            <div class="chart-card">
+              <h3>压缩速度 (MB/s)</h3>
+              <div id="chart-compress-speed" class="bar-chart"></div>
+            </div>
+            <div class="chart-card">
+              <h3>解压速度 (MB/s)</h3>
+              <div id="chart-decompress-speed" class="bar-chart"></div>
+            </div>
+            <div class="chart-card">
+              <h3>压缩后体积占比 (%) — 越低越好</h3>
+              <div id="chart-ratio" class="bar-chart"></div>
+            </div>
+          </div>
+
+          <div class="table-wrap mt-md">
+            <table class="data-table" id="bench-table">
+              <thead>
+                <tr>
+                  <th>算法</th>
+                  <th>级别</th>
+                  <th class="num">压缩后大小</th>
+                  <th class="num">体积占比</th>
+                  <th class="num">压缩耗时</th>
+                  <th class="num">解压耗时</th>
+                  <th class="num">压缩速度</th>
+                  <th class="num">解压速度</th>
+                </tr>
+              </thead>
+              <tbody id="bench-tbody">
+                <tr class="empty-row">
+                  <td colspan="8">点击右上角「运行基准测试」，查看当前 CPU 下的实时算法性能对比。</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- Bottom Activity Log -->
+      <footer class="activity-bar" id="activity-bar">
+        <span class="activity-label">最近操作</span>
+        <span class="activity-msg" id="activity-msg">HyperZip 引擎已启动 — 所有运算在本地执行</span>
+      </footer>
+    </main>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

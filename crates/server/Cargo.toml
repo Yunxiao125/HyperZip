@@ -1,0 +1,19 @@
+[package]
+name = "hyperzip-server"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Shared Axum HTTP API and rust-embed Web Workbench assets for HyperZip CLI and Desktop."
+
+[dependencies]
+hyperzip-core = { path = "../core" }
+anyhow.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+axum.workspace = true
+tokio.workspace = true
+tower-http.workspace = true
+rust-embed.workspace = true
+mime_guess.workspace = true
+base64.workspace = true
+tempfile.workspace = true
