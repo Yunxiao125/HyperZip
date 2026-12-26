@@ -115,10 +115,22 @@ fn unique_archive_output(input: &Path, fmt: ArchiveFormat) -> PathBuf {
     candidate
 }
 
-fn run_quick_extract(archive: &Path) -> Result<()> {
-    let dest = archive.parent().unwrap_or_else(|| Path::new("."));
+fn run_quick_extract(archive: &Path, to_named_folder: bool) -> Result<()> {
+    let parent = archive.parent().unwrap_or_else(|| Path::new("."));
+    let named;
+    let dest: &Path = if to_named_folder {
+        let raw = archive
+            .file_name()
+            .map(|n| n.to_string_lossy().to_string())
+            .unwrap_or_else(|| "output".into());
+        named = parent.join(hyperzip_core::strip_archive_extension(&raw));
+        let _ = std::fs::create_dir_all(&named);
+        &named
+    } else {
+        parent
+    };
     let opts = ExtractOptions {
-        smart_extract: true,
+        smart_extract: !to_named_folder,
         overwrite: true,
         ..Default::default()
     };
@@ -186,7 +198,12 @@ fn main() -> Result<()> {
         match args[0].as_str() {
             "--extract" if args.len() >= 2 => {
                 let archive = PathBuf::from(&args[1]);
-                let _ = run_quick_extract(&archive);
+                let _ = run_quick_extract(&archive, false);
+                return Ok(());
+            }
+            "--extract-folder" if args.len() >= 2 => {
+                let archive = PathBuf::from(&args[1]);
+                let _ = run_quick_extract(&archive, true);
                 return Ok(());
             }
             "--compress" if args.len() >= 3 => {

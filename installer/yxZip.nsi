@@ -1,5 +1,5 @@
 ; yxZip Windows NSIS Installer (Per-User, No Admin Required, Hang-Free)
-; Build with: makensis /INPUTCHARSET UTF8 /DAPP_VERSION=1.4.0 installer\yxZip.nsi
+; Build with: makensis /INPUTCHARSET UTF8 /DAPP_VERSION=1.4.1 installer\yxZip.nsi
 
 !include "MUI2.nsh"
 !include "LogicLib.nsh"
@@ -7,7 +7,7 @@
 ${StrStr}
 
 !ifndef APP_VERSION
-  !define APP_VERSION "1.4.0"
+  !define APP_VERSION "1.4.1"
 !endif
 
 !define APP_NAME "yxZip"
@@ -61,9 +61,15 @@ VIAddVersionKey "LegalCopyright" "MIT OR Apache-2.0"
 !macro RegisterArchiveExt EXT
   WriteRegStr HKCU "Software\Classes\Applications\${APP_EXE}\SupportedTypes" "${EXT}" ""
   WriteRegStr HKCU "Software\Classes\${EXT}\OpenWithProgids" "${PROG_ID}" ""
-  WriteRegStr HKCU "Software\Classes\SystemFileAssociations\${EXT}\shell\yxZipExtract" "" "使用 yxZip 智能解压"
+  WriteRegStr HKCU "Software\Classes\SystemFileAssociations\${EXT}\shell\yxZipExtract" "MUIVerb" "yxZip 解压"
   WriteRegStr HKCU "Software\Classes\SystemFileAssociations\${EXT}\shell\yxZipExtract" "Icon" "$INSTDIR\icon.ico,0"
-  WriteRegStr HKCU "Software\Classes\SystemFileAssociations\${EXT}\shell\yxZipExtract\command" "" '"$INSTDIR\${APP_EXE}" --extract "%1"'
+  WriteRegStr HKCU "Software\Classes\SystemFileAssociations\${EXT}\shell\yxZipExtract" "SubCommands" ""
+  WriteRegStr HKCU "Software\Classes\SystemFileAssociations\${EXT}\shell\yxZipExtract\shell\01_here" "" "解压到当前文件夹（智能）"
+  WriteRegStr HKCU "Software\Classes\SystemFileAssociations\${EXT}\shell\yxZipExtract\shell\01_here\command" "" '"$INSTDIR\${APP_EXE}" --extract "%1"'
+  WriteRegStr HKCU "Software\Classes\SystemFileAssociations\${EXT}\shell\yxZipExtract\shell\02_folder" "" "解压到同名文件夹"
+  WriteRegStr HKCU "Software\Classes\SystemFileAssociations\${EXT}\shell\yxZipExtract\shell\02_folder\command" "" '"$INSTDIR\${APP_EXE}" --extract-folder "%1"'
+  WriteRegStr HKCU "Software\Classes\SystemFileAssociations\${EXT}\shell\yxZipExtract\shell\03_open" "" "解压到... / 打开浏览"
+  WriteRegStr HKCU "Software\Classes\SystemFileAssociations\${EXT}\shell\yxZipExtract\shell\03_open\command" "" '"$INSTDIR\${APP_EXE}" "%1"'
   ; Clean up legacy HyperZip context entry on upgrade
   DeleteRegValue HKCU "Software\Classes\${EXT}\OpenWithProgids" "HyperZip.Archive"
   DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\${EXT}\shell\HyperZipExtract"
@@ -147,25 +153,25 @@ Section "注册右键菜单与「打开方式」" SecContextMenu
   WriteRegStr HKCU "Software\Classes\*\shell\yxZip" "MUIVerb" "yxZip"
   WriteRegStr HKCU "Software\Classes\*\shell\yxZip" "Icon" "$INSTDIR\icon.ico,0"
   WriteRegStr HKCU "Software\Classes\*\shell\yxZip" "SubCommands" ""
-  WriteRegStr HKCU "Software\Classes\*\shell\yxZip\shell\01_open" "" "用 yxZip 打开并浏览"
+  WriteRegStr HKCU "Software\Classes\*\shell\yxZip\shell\01_open" "" "添加到压缩文件... / 打开浏览"
   WriteRegStr HKCU "Software\Classes\*\shell\yxZip\shell\01_open" "Icon" "$INSTDIR\icon.ico,0"
   WriteRegStr HKCU "Software\Classes\*\shell\yxZip\shell\01_open\command" "" '"$INSTDIR\${APP_EXE}" "%1"'
-  WriteRegStr HKCU "Software\Classes\*\shell\yxZip\shell\02_zip" "" "压缩为 ZIP"
+  WriteRegStr HKCU "Software\Classes\*\shell\yxZip\shell\02_zip" "" "添加到 ZIP"
   WriteRegStr HKCU "Software\Classes\*\shell\yxZip\shell\02_zip\command" "" '"$INSTDIR\${APP_EXE}" --compress zip "%1"'
-  WriteRegStr HKCU "Software\Classes\*\shell\yxZip\shell\03_zst" "" "压缩为 TAR.ZST（多线程推荐）"
+  WriteRegStr HKCU "Software\Classes\*\shell\yxZip\shell\03_zst" "" "添加到 TAR.ZST（多线程推荐）"
   WriteRegStr HKCU "Software\Classes\*\shell\yxZip\shell\03_zst\command" "" '"$INSTDIR\${APP_EXE}" --compress tar.zst "%1"'
-  WriteRegStr HKCU "Software\Classes\*\shell\yxZip\shell\04_7z" "" "压缩为 7Z（极限压缩）"
+  WriteRegStr HKCU "Software\Classes\*\shell\yxZip\shell\04_7z" "" "添加到 7Z（高压缩比）"
   WriteRegStr HKCU "Software\Classes\*\shell\yxZip\shell\04_7z\command" "" '"$INSTDIR\${APP_EXE}" --compress 7z "%1"'
 
   ; Cascading submenu on ANY folder
   WriteRegStr HKCU "Software\Classes\Directory\shell\yxZip" "MUIVerb" "yxZip"
   WriteRegStr HKCU "Software\Classes\Directory\shell\yxZip" "Icon" "$INSTDIR\icon.ico,0"
   WriteRegStr HKCU "Software\Classes\Directory\shell\yxZip" "SubCommands" ""
-  WriteRegStr HKCU "Software\Classes\Directory\shell\yxZip\shell\01_zip" "" "压缩为 ZIP"
+  WriteRegStr HKCU "Software\Classes\Directory\shell\yxZip\shell\01_zip" "" "添加到 ZIP"
   WriteRegStr HKCU "Software\Classes\Directory\shell\yxZip\shell\01_zip\command" "" '"$INSTDIR\${APP_EXE}" --compress zip "%1"'
-  WriteRegStr HKCU "Software\Classes\Directory\shell\yxZip\shell\02_zst" "" "压缩为 TAR.ZST（多线程推荐）"
+  WriteRegStr HKCU "Software\Classes\Directory\shell\yxZip\shell\02_zst" "" "添加到 TAR.ZST（多线程推荐）"
   WriteRegStr HKCU "Software\Classes\Directory\shell\yxZip\shell\02_zst\command" "" '"$INSTDIR\${APP_EXE}" --compress tar.zst "%1"'
-  WriteRegStr HKCU "Software\Classes\Directory\shell\yxZip\shell\03_7z" "" "压缩为 7Z（极限压缩）"
+  WriteRegStr HKCU "Software\Classes\Directory\shell\yxZip\shell\03_7z" "" "添加到 7Z（高压缩比）"
   WriteRegStr HKCU "Software\Classes\Directory\shell\yxZip\shell\03_7z\command" "" '"$INSTDIR\${APP_EXE}" --compress 7z "%1"'
 
   ; Non-blocking shell icon/menu refresh (SHCNE_ASSOCCHANGED = 0x08000000)
