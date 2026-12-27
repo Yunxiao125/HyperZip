@@ -1,5 +1,5 @@
 ; yxZip Windows NSIS Installer (Per-User, No Admin Required, Hang-Free)
-; Build with: makensis /INPUTCHARSET UTF8 /DAPP_VERSION=1.4.4 installer\yxZip.nsi
+; Build with: makensis /INPUTCHARSET UTF8 /DAPP_VERSION=1.4.5 installer\yxZip.nsi
 
 !include "MUI2.nsh"
 !include "LogicLib.nsh"
@@ -7,7 +7,7 @@
 ${StrStr}
 
 !ifndef APP_VERSION
-  !define APP_VERSION "1.4.4"
+  !define APP_VERSION "1.4.5"
 !endif
 
 !define APP_NAME "yxZip"
