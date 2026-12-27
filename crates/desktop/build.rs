@@ -3,13 +3,13 @@ fn main() {
     {
         let mut res = winres::WindowsResource::new();
         res.set_icon("../../assets/icon.ico");
-        res.set("ProductName", "yxZip");
+        res.set("ProductName", "xZip");
         res.set(
             "FileDescription",
-            "yxZip — High-Performance Multi-Format Compression & Decompression Suite",
+            "xZip — High-Performance Multi-Format Compression & Decompression Suite",
         );
         res.set("LegalCopyright", "MIT OR Apache-2.0");
-        res.set("OriginalFilename", "yxZip.exe");
+        res.set("OriginalFilename", "xZip.exe");
         res.compile().expect("failed to compile Windows resource icon");
     }
 }

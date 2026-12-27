@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="assets/logo.png" alt="yxZip Logo" width="128" style="border-radius: 20px;" />
+  <img src="assets/logo.png" alt="xZip Logo" width="128" style="border-radius: 20px;" />
 </p>
 
-# yxZip — 新一代高性能全格式压（解压）缩软件
+# xZip — 新一代高性能全格式压（解压）缩软件
 
 基于 **Rust + 现代多线程压缩引擎 + 原生 Edge WebView2 经典资源管理器桌面工作台** 构建的跨平台压缩与解压套件。兼具 **7-Zip / WinRAR / 360压缩 / Bandizip** 的核心实用功能，提供 **18 种全格式（含 RAR 1.4–7）、零外部系统依赖、内存安全、现代美观** 的完整工程实现。
 
@@ -50,14 +50,14 @@
 
 前往 **[GitHub Releases](https://github.com/Yunxiao125/HyperZip/releases)** 直接下载：
 
-- **`yxZip-Setup-1.4.5.exe`（推荐）**：Windows 安装包，支持自定义目录、开始菜单、桌面快捷方式、**资源管理器右键菜单与「打开方式」**、可选命令行 `PATH` 与完整卸载（**无需管理员权限**）。
-- **`yxZip-1.4.5-Portable.exe`**：Windows 单文件便携版，双击即用，无需安装。
-- **`yxzip-cli-1.4.5-windows-x64.exe`**：Windows 独立命令行工具。
-- **`yxzip-1.4.5-linux-x86_64.tar.zst`**：Linux x86_64 单文件二进制（含内嵌 Web 工作台）。
+- **`xZip-Setup-1.4.6.exe`（推荐）**：Windows 安装包，支持自定义目录、开始菜单、桌面快捷方式、**资源管理器右键菜单与「打开方式」**、可选命令行 `PATH` 与完整卸载（**无需管理员权限**）。
+- **`xZip-1.4.6-Portable.exe`**：Windows 单文件便携版，双击即用，无需安装。
+- **`xzip-cli-1.4.6-windows-x64.exe`**：Windows 独立命令行工具。
+- **`xzip-1.4.6-linux-x86_64.tar.zst`**：Linux x86_64 单文件二进制（含内嵌 Web 工作台）。
 
 > **Windows 11 右键说明**：安装时默认勾选「注册右键菜单与『打开方式』」，无需管理员权限或重启资源管理器即可立即在：
-> - **Windows 11 右键 →「打开方式」** 中直接看到 **yxZip**（带专属 3D 文件夹图标），选择后直接打开该压缩包进入浏览/预览界面；
-> - **右键 →「显示更多选项」（或 `Shift+F10` / Windows 10）** 中看到 **「使用 yxZip 智能解压」** 以及 **yxZip 级联子菜单**（压缩为 ZIP / TAR.ZST / 7Z / 打开并浏览）。
+> - **Windows 11 右键 →「打开方式」** 中直接看到 **xZip**（带专属 3D 文件夹图标），选择后直接打开该压缩包进入浏览/预览界面；
+> - **右键 →「显示更多选项」（或 `Shift+F10` / Windows 10）** 中看到 **「使用 xZip 智能解压」** 以及 **xZip 级联子菜单**（压缩为 ZIP / TAR.ZST / 7Z / 打开并浏览）。
 >
 > Windows 桌面版基于系统自带 Microsoft Edge WebView2（Windows 10/11 默认预装），无 Electron 臃肿运行时。
 

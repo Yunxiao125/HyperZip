@@ -3,10 +3,10 @@ name = "hyperzip-desktop"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "Native lightweight desktop GUI for yxZip powered by OS WebView2 (wry + tao)."
+description = "Native lightweight desktop GUI for xZip powered by OS WebView2 (wry + tao)."
 
 [[bin]]
-name = "yxZip"
+name = "xZip"
 path = "src/main.rs"
 
 [dependencies]
