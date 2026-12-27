@@ -1,5 +1,5 @@
 ; xZip Windows NSIS Installer (Per-User, No Admin Required, Hang-Free)
-; Build with: makensis /INPUTCHARSET UTF8 /DAPP_VERSION=1.4.14 installer\xZip.nsi
+; Build with: makensis /INPUTCHARSET UTF8 /DAPP_VERSION=1.4.15 installer\xZip.nsi
 
 !include "MUI2.nsh"
 !include "LogicLib.nsh"
@@ -7,7 +7,7 @@
 ${StrStr}
 
 !ifndef APP_VERSION
-  !define APP_VERSION "1.4.14"
+  !define APP_VERSION "1.4.15"
 !endif
 
 !define APP_NAME "xZip"

@@ -19,9 +19,88 @@ use std::sync::{Arc, RwLock};
 use tempfile::TempDir;
 use tower_http::cors::{Any, CorsLayer};
 
+use base64::Engine as _;
+
+pub type PrefsHook = Arc<dyn Fn(&UserPrefs) + Send + Sync>;
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct UserPrefs {
+    #[serde(default = "default_logo_mode")]
+    pub logo_mode: String,
+    #[serde(default = "default_theme")]
+    pub theme: String,
+    #[serde(default)]
+    pub custom_logo: Option<String>,
+}
+
+fn default_logo_mode() -> String {
+    "pure".to_string()
+}
+
+fn default_theme() -> String {
+    "light".to_string()
+}
+
+impl Default for UserPrefs {
+    fn default() -> Self {
+        Self {
+            logo_mode: default_logo_mode(),
+            theme: default_theme(),
+            custom_logo: None,
+        }
+    }
+}
+
+fn prefs_file_path() -> PathBuf {
+    dirs::data_local_dir()
+        .or_else(dirs::config_dir)
+        .unwrap_or_else(std::env::temp_dir)
+        .join("xZip")
+        .join("prefs.json")
+}
+
+pub fn load_user_prefs() -> UserPrefs {
+    let path = prefs_file_path();
+    fs::read_to_string(path)
+        .ok()
+        .and_then(|s| serde_json::from_str::<UserPrefs>(&s).ok())
+        .unwrap_or_default()
+}
+
+fn save_user_prefs(prefs: &UserPrefs) -> Result<()> {
+    let path = prefs_file_path();
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    let json = serde_json::to_string_pretty(prefs)?;
+    fs::write(path, json)?;
+    Ok(())
+}
+
+/// Resolve the currently saved logo image bytes (for native window/taskbar icon).
+pub fn get_saved_logo_bytes() -> Option<Vec<u8>> {
+    let prefs = load_user_prefs();
+    match prefs.logo_mode.as_str() {
+        "anime" => WebAssets::get("logo-anime.png").map(|f| f.data.into_owned()),
+        "girl" => WebAssets::get("logo-girl.png").map(|f| f.data.into_owned()),
+        "custom" => {
+            if let Some(ref data_url) = prefs.custom_logo {
+                if let Some(b64) = data_url.split(',').nth(1) {
+                    if let Ok(bytes) = base64::engine::general_purpose::STANDARD.decode(b64.trim()) {
+                        return Some(bytes);
+                    }
+                }
+            }
+            WebAssets::get("logo.png").map(|f| f.data.into_owned())
+        }
+        _ => WebAssets::get("logo.png").map(|f| f.data.into_owned()),
+    }
+}
+
 #[derive(Clone, Default)]
 pub struct AppState {
     pub initial_archive: Arc<RwLock<Option<PathBuf>>>,
+    pub on_prefs_changed: Option<PrefsHook>,
 }
 
 #[derive(Embed)]
@@ -133,6 +212,7 @@ async fn static_handler(uri: axum::http::Uri) -> Response {
             Response::builder()
                 .status(StatusCode::OK)
                 .header(header::CONTENT_TYPE, mime.as_ref())
+                .header(header::CACHE_CONTROL, "no-store")
                 .body(axum::body::Body::from(content.data.into_owned()))
                 .unwrap()
         }
@@ -140,6 +220,7 @@ async fn static_handler(uri: axum::http::Uri) -> Response {
             Some(content) => Response::builder()
                 .status(StatusCode::OK)
                 .header(header::CONTENT_TYPE, "text/html; charset=utf-8")
+                .header(header::CACHE_CONTROL, "no-store")
                 .body(axum::body::Body::from(content.data.into_owned()))
                 .unwrap(),
             None => (StatusCode::NOT_FOUND, "UI assets missing").into_response(),
@@ -844,6 +925,60 @@ async fn api_local_delete(
     }
 }
 
+#[derive(Deserialize)]
+struct UpdatePrefsRequest {
+    logo_mode: Option<String>,
+    theme: Option<String>,
+    custom_logo: Option<String>,
+}
+
+fn apply_prefs_update(state: &AppState, req: UpdatePrefsRequest) -> Response {
+    let mut prefs = load_user_prefs();
+    let mut changed = false;
+    if let Some(mode) = req.logo_mode {
+        if matches!(mode.as_str(), "pure" | "anime" | "girl" | "custom") {
+            prefs.logo_mode = mode;
+            changed = true;
+        }
+    }
+    if let Some(theme) = req.theme {
+        if matches!(theme.as_str(), "light" | "dark") {
+            prefs.theme = theme;
+            changed = true;
+        }
+    }
+    if let Some(custom) = req.custom_logo {
+        prefs.custom_logo = if custom.is_empty() { None } else { Some(custom) };
+        changed = true;
+    }
+    if changed {
+        if let Err(e) = save_user_prefs(&prefs) {
+            return api_err(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                format!("Failed to save preferences: {e}"),
+            );
+        }
+        if let Some(ref hook) = state.on_prefs_changed {
+            hook(&prefs);
+        }
+    }
+    Json(prefs).into_response()
+}
+
+async fn api_get_prefs(
+    State(state): State<AppState>,
+    Query(req): Query<UpdatePrefsRequest>,
+) -> Response {
+    apply_prefs_update(&state, req)
+}
+
+async fn api_set_prefs(
+    State(state): State<AppState>,
+    Json(req): Json<UpdatePrefsRequest>,
+) -> Response {
+    apply_prefs_update(&state, req)
+}
+
 /// Build the Axum Router serving both REST API endpoints and embedded Web Workbench assets.
 pub fn build_router() -> Router {
     build_router_with_state(AppState::default())
@@ -858,6 +993,7 @@ pub fn build_router_with_state(state: AppState) -> Router {
 
     Router::new()
         .route("/api/info", get(api_info))
+        .route("/api/prefs", get(api_get_prefs).post(api_set_prefs))
         .route("/api/initial-archive", get(api_initial_archive))
         .route("/api/local-inspect", post(api_local_inspect))
         .route("/api/local-preview", post(api_local_preview))
@@ -882,15 +1018,24 @@ pub fn build_router_with_state(state: AppState) -> Router {
 
 /// Bind to an ephemeral free loopback port (`127.0.0.1:0`) and spawn the Axum server in-process.
 pub async fn start_embedded_server() -> Result<(SocketAddr, tokio::task::JoinHandle<()>)> {
-    start_embedded_server_with_file(None).await
+    start_embedded_server_with_options(None, None).await
 }
 
 /// Bind to `127.0.0.1:0` and optionally preload a local archive opened from Windows Explorer.
 pub async fn start_embedded_server_with_file(
     initial_archive: Option<PathBuf>,
 ) -> Result<(SocketAddr, tokio::task::JoinHandle<()>)> {
+    start_embedded_server_with_options(initial_archive, None).await
+}
+
+/// Bind to `127.0.0.1:0` with optional preloaded local archive and preferences change hook.
+pub async fn start_embedded_server_with_options(
+    initial_archive: Option<PathBuf>,
+    on_prefs_changed: Option<PrefsHook>,
+) -> Result<(SocketAddr, tokio::task::JoinHandle<()>)> {
     let state = AppState {
         initial_archive: Arc::new(RwLock::new(initial_archive)),
+        on_prefs_changed,
     };
     let app = build_router_with_state(state);
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
@@ -911,4 +1056,30 @@ pub async fn run_server(host: &str, port: u16) -> Result<()> {
     let listener = tokio::net::TcpListener::bind(addr).await?;
     axum::serve(listener, app).await?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn embedded_logo_variants_exist() {
+        assert!(WebAssets::get("logo.png").is_some());
+        assert!(WebAssets::get("logo-anime.png").is_some());
+        assert!(WebAssets::get("logo-girl.png").is_some());
+    }
+
+    #[test]
+    fn user_prefs_roundtrip_json() {
+        let p = UserPrefs {
+            logo_mode: "girl".into(),
+            theme: "dark".into(),
+            custom_logo: Some("data:image/png;base64,AAAA".into()),
+        };
+        let s = serde_json::to_string(&p).unwrap();
+        let back: UserPrefs = serde_json::from_str(&s).unwrap();
+        assert_eq!(back.logo_mode, "girl");
+        assert_eq!(back.theme, "dark");
+        assert_eq!(back.custom_logo.as_deref(), Some("data:image/png;base64,AAAA"));
+    }
 }

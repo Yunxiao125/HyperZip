@@ -6,9 +6,10 @@ use hyperzip_core::{
     ExtractOptions, SecurityPolicy,
 };
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use tao::dpi::LogicalSize;
 use tao::event::{Event, StartCause, WindowEvent};
-use tao::event_loop::{ControlFlow, EventLoop};
+use tao::event_loop::{ControlFlow, EventLoopBuilder};
 use tao::window::{Icon, WindowBuilder};
 use wry::{WebContext, WebViewBuilder};
 
@@ -56,7 +57,12 @@ fn show_message(title: &str, message: &str, is_error: bool) {
 }
 
 fn load_window_icon() -> Option<Icon> {
-    let img = image::load_from_memory(ICON_PNG_BYTES).ok()?.into_rgba8();
+    let custom_bytes = hyperzip_server::get_saved_logo_bytes();
+    let raw = custom_bytes.as_deref().unwrap_or(ICON_PNG_BYTES);
+    let img = image::load_from_memory(raw)
+        .or_else(|_| image::load_from_memory(ICON_PNG_BYTES))
+        .ok()?
+        .into_rgba8();
     let (width, height) = img.dimensions();
     Icon::from_rgba(img.into_raw(), width, height).ok()
 }
@@ -221,6 +227,12 @@ fn main() -> Result<()> {
         }
     }
 
+    let event_loop = EventLoopBuilder::<()>::with_user_event().build();
+    let proxy = event_loop.create_proxy();
+    let prefs_hook: hyperzip_server::PrefsHook = Arc::new(move |_| {
+        let _ = proxy.send_event(());
+    });
+
     // Run embedded Axum + rust-embed server on a random free loopback port (127.0.0.1:0)
     // inside the same single process (no extra daemon / child process).
     let (tx, rx) = std::sync::mpsc::channel();
@@ -230,7 +242,12 @@ fn main() -> Result<()> {
             .build()
             .expect("failed to build Tokio runtime");
         rt.block_on(async move {
-            match hyperzip_server::start_embedded_server_with_file(initial_archive).await {
+            match hyperzip_server::start_embedded_server_with_options(
+                initial_archive,
+                Some(prefs_hook),
+            )
+            .await
+            {
                 Ok((addr, server_task)) => {
                     let _ = tx.send(Ok(addr));
                     let _ = server_task.await;
@@ -247,7 +264,6 @@ fn main() -> Result<()> {
         .map_err(|e| anyhow::anyhow!("Embedded server failed to initialize: {e}"))??;
     let url = format!("http://{addr}");
 
-    let event_loop = EventLoop::new();
     let mut win_builder = WindowBuilder::new()
         .with_title("xZip")
         .with_inner_size(LogicalSize::new(1240.0, 800.0))
@@ -298,6 +314,11 @@ fn main() -> Result<()> {
         *control_flow = ControlFlow::Wait;
         match event {
             Event::NewEvents(StartCause::Init) => {}
+            Event::UserEvent(()) => {
+                if let Some(icon) = load_window_icon() {
+                    window.set_window_icon(Some(icon));
+                }
+            }
             Event::WindowEvent {
                 event: WindowEvent::CloseRequested,
                 ..

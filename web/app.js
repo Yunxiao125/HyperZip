@@ -105,6 +105,29 @@
     }
   }
 
+  async function persistPrefs(patch) {
+    try {
+      let resp;
+      if (patch && patch.custom_logo) {
+        resp = await fetch('/api/prefs', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(patch),
+        });
+      } else {
+        const qs = new URLSearchParams();
+        if (patch && patch.logo_mode) qs.set('logo_mode', patch.logo_mode);
+        if (patch && patch.theme) qs.set('theme', patch.theme);
+        if (patch && patch.custom_logo === '') qs.set('custom_logo', '');
+        resp = await fetch(`/api/prefs?${qs.toString()}`);
+      }
+      if (!resp.ok) throw new Error(await parseError(resp, '保存设置失败'));
+      return await resp.json();
+    } catch (err) {
+      return null;
+    }
+  }
+
   // Theme toggle
   const savedTheme = localStorage.getItem('hyperzip-theme') || 'light';
   document.documentElement.dataset.theme = savedTheme;
@@ -120,9 +143,10 @@
     document.documentElement.dataset.theme = next;
     localStorage.setItem('hyperzip-theme', next);
     updateThemeButton();
+    persistPrefs({ theme: next });
   });
 
-  // Logo switcher modal (pure / anime / girl / custom, live preview + Save button)
+  // Logo switcher modal (pure / anime / girl / custom, live preview + Save button persisted to disk)
   const LOGO_MODES = {
     pure: { label: '切换 Logo · 纯净月夜', desc: '纯净月夜', elId: 'brand-logo-pure', src: '/logo.png' },
     anime: { label: '切换 Logo · 少女穿透', desc: '少女穿透', elId: 'brand-logo-anime', src: '/logo-anime.png' },
@@ -132,10 +156,11 @@
 
   let savedLogoMode = localStorage.getItem('xzip-logo-mode') || 'pure';
   if (!LOGO_MODES[savedLogoMode]) savedLogoMode = 'pure';
+  let savedCustomLogo = localStorage.getItem('xzip-logo-custom') || '';
   let pendingLogoMode = savedLogoMode;
+  let pendingCustomLogo = savedCustomLogo;
 
-  function syncCustomThumb() {
-    const customSrc = localStorage.getItem('xzip-logo-custom') || '';
+  function syncCustomThumb(customSrc) {
     const customEl = $('brand-logo-custom');
     const thumb = $('logo-custom-thumb');
     const ph = $('logo-custom-placeholder');
@@ -155,10 +180,10 @@
     }
   }
 
-  function renderBrandLogo(mode) {
-    const customSrc = localStorage.getItem('xzip-logo-custom') || '';
+  function renderBrandLogo(mode, customOverride = pendingCustomLogo) {
+    const customSrc = customOverride || '';
     const resolved = mode === 'custom' && !customSrc ? 'pure' : (LOGO_MODES[mode] ? mode : 'pure');
-    syncCustomThumb();
+    syncCustomThumb(customSrc);
     Object.entries(LOGO_MODES).forEach(([k, info]) => {
       const el = $(info.elId);
       if (el) el.classList.toggle('is-hidden', k !== resolved);
@@ -174,18 +199,45 @@
     if (lbl && LOGO_MODES[mode]) lbl.textContent = LOGO_MODES[mode].label;
   }
 
-  savedLogoMode = renderBrandLogo(savedLogoMode);
+  savedLogoMode = renderBrandLogo(savedLogoMode, savedCustomLogo);
   updateSidebarLogoLabel(savedLogoMode);
+
+  // Load persistent preferences from disk (survives desktop app restarts on random ports)
+  fetch('/api/prefs')
+    .then((r) => (r.ok ? r.json() : null))
+    .then((prefs) => {
+      if (!prefs) return;
+      if (prefs.theme && (prefs.theme === 'light' || prefs.theme === 'dark')) {
+        document.documentElement.dataset.theme = prefs.theme;
+        localStorage.setItem('hyperzip-theme', prefs.theme);
+        updateThemeButton();
+      }
+      if (typeof prefs.custom_logo === 'string' && prefs.custom_logo) {
+        savedCustomLogo = prefs.custom_logo;
+        pendingCustomLogo = prefs.custom_logo;
+        localStorage.setItem('xzip-logo-custom', prefs.custom_logo);
+      }
+      if (prefs.logo_mode && LOGO_MODES[prefs.logo_mode]) {
+        savedLogoMode = renderBrandLogo(prefs.logo_mode, savedCustomLogo);
+        pendingLogoMode = savedLogoMode;
+        localStorage.setItem('xzip-logo-mode', savedLogoMode);
+        updateSidebarLogoLabel(savedLogoMode);
+      }
+    })
+    .catch(() => {});
 
   function openLogoModal() {
     pendingLogoMode = savedLogoMode;
-    renderBrandLogo(pendingLogoMode);
+    pendingCustomLogo = savedCustomLogo;
+    renderBrandLogo(pendingLogoMode, pendingCustomLogo);
     $('logo-modal').classList.remove('hidden');
   }
 
   function closeLogoModal(revert = true) {
     if (revert) {
-      renderBrandLogo(savedLogoMode);
+      pendingLogoMode = savedLogoMode;
+      pendingCustomLogo = savedCustomLogo;
+      renderBrandLogo(savedLogoMode, savedCustomLogo);
     }
     $('logo-modal').classList.add('hidden');
   }
@@ -200,12 +252,12 @@
   document.querySelectorAll('#logo-grid .logo-option').forEach((btn) => {
     btn.addEventListener('click', () => {
       const mode = btn.dataset.logoMode;
-      if (mode === 'custom' && !localStorage.getItem('xzip-logo-custom')) {
+      if (mode === 'custom' && !pendingCustomLogo) {
         $('logo-file-input').click();
         return;
       }
       pendingLogoMode = mode;
-      renderBrandLogo(pendingLogoMode);
+      renderBrandLogo(pendingLogoMode, pendingCustomLogo);
     });
   });
 
@@ -230,10 +282,9 @@
         const sy = (img.height - side) / 2;
         ctx.drawImage(img, sx, sy, side, side, 0, 0, size, size);
         try {
-          const dataUrl = canvas.toDataURL('image/png');
-          localStorage.setItem('xzip-logo-custom', dataUrl);
+          pendingCustomLogo = canvas.toDataURL('image/png');
           pendingLogoMode = 'custom';
-          renderBrandLogo('custom');
+          renderBrandLogo('custom', pendingCustomLogo);
         } catch (err) {
           setStatus(`读取图片失败：${err.message}`);
         }
@@ -244,10 +295,21 @@
     e.target.value = '';
   });
 
-  $('logo-save-btn').addEventListener('click', () => {
-    savedLogoMode = renderBrandLogo(pendingLogoMode);
+  $('logo-save-btn').addEventListener('click', async () => {
+    const btn = $('logo-save-btn');
+    btn.disabled = true;
+    savedCustomLogo = pendingCustomLogo;
+    savedLogoMode = renderBrandLogo(pendingLogoMode, savedCustomLogo);
     localStorage.setItem('xzip-logo-mode', savedLogoMode);
+    if (savedCustomLogo) {
+      localStorage.setItem('xzip-logo-custom', savedCustomLogo);
+    }
     updateSidebarLogoLabel(savedLogoMode);
+    await persistPrefs({
+      logo_mode: savedLogoMode,
+      custom_logo: savedCustomLogo || '',
+    });
+    btn.disabled = false;
     $('logo-modal').classList.add('hidden');
     setStatus(`已保存 Logo：${LOGO_MODES[savedLogoMode].desc}`);
   });
