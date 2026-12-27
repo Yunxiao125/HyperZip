@@ -122,43 +122,94 @@
     updateThemeButton();
   });
 
-  // Logo switcher (builtin presets + custom upload, persisted in localStorage)
+  // Logo switcher modal (pure / anime / girl / custom, live preview + Save button)
   const LOGO_MODES = {
-    pure: { label: '切换 Logo · 纯净', desc: '纯净月夜' },
-    anime: { label: '切换 Logo · 少女', desc: '月夜少女' },
-    custom: { label: '切换 Logo · 自定义', desc: '自定义图片' },
+    pure: { label: '切换 Logo · 纯净月夜', desc: '纯净月夜', elId: 'brand-logo-pure', src: '/logo.png' },
+    anime: { label: '切换 Logo · 少女穿透', desc: '少女穿透', elId: 'brand-logo-anime', src: '/logo-anime.png' },
+    girl: { label: '切换 Logo · 纯少女', desc: '纯少女', elId: 'brand-logo-girl', src: '/logo-girl.png' },
+    custom: { label: '切换 Logo · 自定义', desc: '自定义图片', elId: 'brand-logo-custom', src: '' },
   };
 
-  function applyLogoMode(mode, notify = false) {
+  let savedLogoMode = localStorage.getItem('xzip-logo-mode') || 'pure';
+  if (!LOGO_MODES[savedLogoMode]) savedLogoMode = 'pure';
+  let pendingLogoMode = savedLogoMode;
+
+  function syncCustomThumb() {
     const customSrc = localStorage.getItem('xzip-logo-custom') || '';
-    const resolved = mode === 'custom' && !customSrc ? 'pure' : (LOGO_MODES[mode] ? mode : 'pure');
-    const pureEl = $('brand-logo-pure');
-    const animeEl = $('brand-logo-anime');
     const customEl = $('brand-logo-custom');
-    if (customSrc && customEl && customEl.src !== customSrc) {
-      customEl.src = customSrc;
+    const thumb = $('logo-custom-thumb');
+    const ph = $('logo-custom-placeholder');
+    const desc = $('logo-custom-desc');
+    if (customSrc) {
+      if (customEl && customEl.src !== customSrc) customEl.src = customSrc;
+      if (thumb) {
+        thumb.src = customSrc;
+        thumb.classList.remove('hidden');
+      }
+      if (ph) ph.classList.add('hidden');
+      if (desc) desc.textContent = '已上传图片';
+    } else {
+      if (thumb) thumb.classList.add('hidden');
+      if (ph) ph.classList.remove('hidden');
+      if (desc) desc.textContent = '上传本地图片';
     }
-    if (pureEl) pureEl.classList.toggle('is-hidden', resolved !== 'pure');
-    if (animeEl) animeEl.classList.toggle('is-hidden', resolved !== 'anime');
-    if (customEl) customEl.classList.toggle('is-hidden', resolved !== 'custom');
-    const lbl = $('logo-label');
-    if (lbl) lbl.textContent = LOGO_MODES[resolved].label;
-    localStorage.setItem('xzip-logo-mode', resolved);
-    if (notify) setStatus(`已切换 Logo：${LOGO_MODES[resolved].desc}`);
   }
 
-  applyLogoMode(localStorage.getItem('xzip-logo-mode') || 'pure', false);
+  function renderBrandLogo(mode) {
+    const customSrc = localStorage.getItem('xzip-logo-custom') || '';
+    const resolved = mode === 'custom' && !customSrc ? 'pure' : (LOGO_MODES[mode] ? mode : 'pure');
+    syncCustomThumb();
+    Object.entries(LOGO_MODES).forEach(([k, info]) => {
+      const el = $(info.elId);
+      if (el) el.classList.toggle('is-hidden', k !== resolved);
+    });
+    document.querySelectorAll('#logo-grid .logo-option').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.logoMode === resolved);
+    });
+    return resolved;
+  }
 
-  $('logo-toggle').addEventListener('click', () => {
-    const cur = localStorage.getItem('xzip-logo-mode') || 'pure';
-    const hasCustom = Boolean(localStorage.getItem('xzip-logo-custom'));
-    const order = hasCustom ? ['pure', 'anime', 'custom'] : ['pure', 'anime'];
-    const idx = order.indexOf(cur);
-    const next = order[(idx + 1) % order.length];
-    applyLogoMode(next, true);
+  function updateSidebarLogoLabel(mode) {
+    const lbl = $('logo-label');
+    if (lbl && LOGO_MODES[mode]) lbl.textContent = LOGO_MODES[mode].label;
+  }
+
+  savedLogoMode = renderBrandLogo(savedLogoMode);
+  updateSidebarLogoLabel(savedLogoMode);
+
+  function openLogoModal() {
+    pendingLogoMode = savedLogoMode;
+    renderBrandLogo(pendingLogoMode);
+    $('logo-modal').classList.remove('hidden');
+  }
+
+  function closeLogoModal(revert = true) {
+    if (revert) {
+      renderBrandLogo(savedLogoMode);
+    }
+    $('logo-modal').classList.add('hidden');
+  }
+
+  $('logo-open-btn').addEventListener('click', openLogoModal);
+  $('logo-close-btn').addEventListener('click', () => closeLogoModal(true));
+  $('logo-cancel-btn').addEventListener('click', () => closeLogoModal(true));
+  $('logo-modal').addEventListener('click', (e) => {
+    if (e.target === $('logo-modal')) closeLogoModal(true);
   });
 
-  $('logo-upload-btn').addEventListener('click', () => {
+  document.querySelectorAll('#logo-grid .logo-option').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const mode = btn.dataset.logoMode;
+      if (mode === 'custom' && !localStorage.getItem('xzip-logo-custom')) {
+        $('logo-file-input').click();
+        return;
+      }
+      pendingLogoMode = mode;
+      renderBrandLogo(pendingLogoMode);
+    });
+  });
+
+  $('logo-upload-trigger').addEventListener('click', () => {
     $('logo-file-input').click();
   });
 
@@ -181,15 +232,44 @@
         try {
           const dataUrl = canvas.toDataURL('image/png');
           localStorage.setItem('xzip-logo-custom', dataUrl);
-          applyLogoMode('custom', true);
+          pendingLogoMode = 'custom';
+          renderBrandLogo('custom');
         } catch (err) {
-          setStatus(`保存自定义 Logo 失败：${err.message}`);
+          setStatus(`读取图片失败：${err.message}`);
         }
       };
       img.src = reader.result;
     };
     reader.readAsDataURL(file);
     e.target.value = '';
+  });
+
+  $('logo-save-btn').addEventListener('click', () => {
+    savedLogoMode = renderBrandLogo(pendingLogoMode);
+    localStorage.setItem('xzip-logo-mode', savedLogoMode);
+    updateSidebarLogoLabel(savedLogoMode);
+    $('logo-modal').classList.add('hidden');
+    setStatus(`已保存 Logo：${LOGO_MODES[savedLogoMode].desc}`);
+  });
+
+  $('logo-download-btn').addEventListener('click', () => {
+    const mode = pendingLogoMode;
+    const info = LOGO_MODES[mode] || LOGO_MODES.pure;
+    const imgEl = $(info.elId);
+    if (!imgEl || !imgEl.complete || !imgEl.naturalWidth) {
+      setStatus('当前图标尚未加载完成');
+      return;
+    }
+    const canvas = document.createElement('canvas');
+    canvas.width = imgEl.naturalWidth;
+    canvas.height = imgEl.naturalHeight;
+    canvas.getContext('2d').drawImage(imgEl, 0, 0);
+    canvas.toBlob((blob) => {
+      if (blob) {
+        triggerDownload(blob, `xZip-logo-${mode}.png`);
+        setStatus(`已下载图标：xZip-logo-${mode}.png`);
+      }
+    }, 'image/png');
   });
 
   // Tab switching
