@@ -227,6 +227,29 @@ html, body {
   color: var(--text);
 }
 
+.logo-switcher {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+}
+
+.logo-cycle-btn {
+  flex: 1;
+  min-width: 0;
+}
+
+.logo-cycle-btn span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.logo-upload-btn {
+  flex-shrink: 0;
+  padding: 7px 9px;
+  justify-content: center;
+}
+
 /* Main Content */
 .main-area {
   display: flex;

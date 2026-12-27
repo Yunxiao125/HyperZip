@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>xZip — 高性能全格式压（解压）缩工作台</title>
-  <link rel="icon" type="image/png" href="/logo.png" />
+  <link id="favicon" rel="icon" type="image/png" href="/logo.png" />
   <meta name="description" content="xZip 是基于 Rust 构建的下一代高性能压缩与解压工具，支持 ZIP、7Z、TAR.ZST、GZ、BZ2、XZ、LZ4、Brotli、Lzip、AES-256 加密、智能解压、免解压预览、分卷合并、校验修复与实时基准测试。" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -17,7 +17,7 @@
     <aside class="sidebar" aria-label="主导航">
       <div class="brand">
         <div class="brand-mark">
-          <img src="/logo.png" alt="xZip Logo" class="brand-logo" />
+          <img id="brand-logo" src="/logo.png" alt="xZip Logo" class="brand-logo" />
         </div>
         <div class="brand-text">
           <span class="brand-name">xZip</span>
@@ -52,6 +52,16 @@
         <div class="system-meta" id="system-meta">
           <span class="meta-dot"></span>
           <span id="cpu-info">检测引擎中...</span>
+        </div>
+        <div class="logo-switcher">
+          <button class="theme-toggle logo-cycle-btn" id="logo-toggle" type="button" title="切换 Logo 样式（纯净月夜 / 月夜少女）">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3" ry="3"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+            <span id="logo-label">切换 Logo · 纯净</span>
+          </button>
+          <button class="theme-toggle logo-upload-btn" id="logo-upload-btn" type="button" title="上传自定义图片作为 Logo">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+          </button>
+          <input type="file" id="logo-file-input" accept="image/png,image/jpeg,image/webp,image/svg+xml" hidden />
         </div>
         <button class="theme-toggle" id="theme-toggle" type="button" title="切换浅色/深色主题">
           <svg id="theme-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>

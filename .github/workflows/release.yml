@@ -10,7 +10,7 @@ permissions:
   contents: write
 
 env:
-  APP_VERSION: "1.4.11"
+  APP_VERSION: "1.4.12"
 
 jobs:
   build-windows:
@@ -141,4 +141,4 @@ jobs:
             - **`xzip-${{ env.APP_VERSION }}-linux-x86_64.tar.zst`**：Linux x86_64 单文件二进制（含内嵌 Web 工作台）。
             - **`checksums.txt`**：所有发布文件的 SHA-256 校验值。
 
-            > 本次升级：正式更名 **xZip**，全新夜空明月与均匀三层深海 3D 蓝立体文件夹 Logo（左上角高对比 `xZip` 水印），并支持更完善的文件/文件夹/压缩包右键级联菜单。
+            > 本次升级：默认 Logo 升级为纯净月夜三层深海 3D 蓝风格（无人物干扰），并在软件侧边栏新增 **「切换 Logo」** 功能按钮，支持一键切换内置纯净月夜 / 月夜少女穿透风格或上传自定义图片作为 Logo。

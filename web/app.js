@@ -122,6 +122,72 @@
     updateThemeButton();
   });
 
+  // Logo switcher (builtin presets + custom upload, persisted in localStorage)
+  const LOGO_MODES = {
+    pure: { label: '切换 Logo · 纯净', src: '/logo.png', desc: '纯净月夜' },
+    anime: { label: '切换 Logo · 少女', src: '/logo-anime.png', desc: '月夜少女' },
+    custom: { label: '切换 Logo · 自定义', src: '', desc: '自定义图片' },
+  };
+
+  function applyLogoMode(mode, notify = false) {
+    const customSrc = localStorage.getItem('xzip-logo-custom') || '';
+    const resolved = mode === 'custom' && !customSrc ? 'pure' : (LOGO_MODES[mode] ? mode : 'pure');
+    const src = resolved === 'custom' ? customSrc : LOGO_MODES[resolved].src;
+    const brandImg = $('brand-logo');
+    const fav = $('favicon');
+    if (brandImg) brandImg.src = src;
+    if (fav) fav.href = src;
+    const lbl = $('logo-label');
+    if (lbl) lbl.textContent = LOGO_MODES[resolved].label;
+    localStorage.setItem('xzip-logo-mode', resolved);
+    if (notify) setStatus(`已切换 Logo：${LOGO_MODES[resolved].desc}`);
+  }
+
+  applyLogoMode(localStorage.getItem('xzip-logo-mode') || 'pure', false);
+
+  $('logo-toggle').addEventListener('click', () => {
+    const cur = localStorage.getItem('xzip-logo-mode') || 'pure';
+    const hasCustom = Boolean(localStorage.getItem('xzip-logo-custom'));
+    const order = hasCustom ? ['pure', 'anime', 'custom'] : ['pure', 'anime'];
+    const idx = order.indexOf(cur);
+    const next = order[(idx + 1) % order.length];
+    applyLogoMode(next, true);
+  });
+
+  $('logo-upload-btn').addEventListener('click', () => {
+    $('logo-file-input').click();
+  });
+
+  $('logo-file-input').addEventListener('change', (e) => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const size = 256;
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext('2d');
+        const side = Math.min(img.width, img.height);
+        const sx = (img.width - side) / 2;
+        const sy = (img.height - side) / 2;
+        ctx.drawImage(img, sx, sy, side, side, 0, 0, size, size);
+        try {
+          const dataUrl = canvas.toDataURL('image/png');
+          localStorage.setItem('xzip-logo-custom', dataUrl);
+          applyLogoMode('custom', true);
+        } catch (err) {
+          setStatus(`保存自定义 Logo 失败：${err.message}`);
+        }
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+    e.target.value = '';
+  });
+
   // Tab switching
   document.querySelectorAll('.nav-item').forEach((btn) => {
     btn.addEventListener('click', () => {
