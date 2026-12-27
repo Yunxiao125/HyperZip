@@ -50,10 +50,10 @@
 
 前往 **[GitHub Releases](https://github.com/Yunxiao125/HyperZip/releases)** 直接下载：
 
-- **`xZip-Setup-1.4.12.exe`（推荐）**：Windows 安装包，支持自定义目录、开始菜单、桌面快捷方式、**资源管理器右键菜单与「打开方式」**、可选命令行 `PATH` 与完整卸载（**无需管理员权限**）。
-- **`xZip-1.4.12-Portable.exe`**：Windows 单文件便携版，双击即用，无需安装。
-- **`xzip-cli-1.4.12-windows-x64.exe`**：Windows 独立命令行工具。
-- **`xzip-1.4.12-linux-x86_64.tar.zst`**：Linux x86_64 单文件二进制（含内嵌 Web 工作台）。
+- **`xZip-Setup-1.4.13.exe`（推荐）**：Windows 安装包，支持自定义目录、开始菜单、桌面快捷方式、**资源管理器右键菜单与「打开方式」**、可选命令行 `PATH` 与完整卸载（**无需管理员权限**）。
+- **`xZip-1.4.13-Portable.exe`**：Windows 单文件便携版，双击即用，无需安装。
+- **`xzip-cli-1.4.13-windows-x64.exe`**：Windows 独立命令行工具。
+- **`xzip-1.4.13-linux-x86_64.tar.zst`**：Linux x86_64 单文件二进制（含内嵌 Web 工作台）。
 
 > **Windows 11 右键说明**：安装时默认勾选「注册右键菜单与『打开方式』」，无需管理员权限或重启资源管理器即可立即在：
 > - **Windows 11 右键 →「打开方式」** 中直接看到 **xZip**（带专属 3D 文件夹图标），选择后直接打开该压缩包进入浏览/预览界面；

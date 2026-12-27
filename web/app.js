@@ -124,19 +124,23 @@
 
   // Logo switcher (builtin presets + custom upload, persisted in localStorage)
   const LOGO_MODES = {
-    pure: { label: '切换 Logo · 纯净', src: '/logo.png', desc: '纯净月夜' },
-    anime: { label: '切换 Logo · 少女', src: '/logo-anime.png', desc: '月夜少女' },
-    custom: { label: '切换 Logo · 自定义', src: '', desc: '自定义图片' },
+    pure: { label: '切换 Logo · 纯净', desc: '纯净月夜' },
+    anime: { label: '切换 Logo · 少女', desc: '月夜少女' },
+    custom: { label: '切换 Logo · 自定义', desc: '自定义图片' },
   };
 
   function applyLogoMode(mode, notify = false) {
     const customSrc = localStorage.getItem('xzip-logo-custom') || '';
     const resolved = mode === 'custom' && !customSrc ? 'pure' : (LOGO_MODES[mode] ? mode : 'pure');
-    const src = resolved === 'custom' ? customSrc : LOGO_MODES[resolved].src;
-    const brandImg = $('brand-logo');
-    const fav = $('favicon');
-    if (brandImg) brandImg.src = src;
-    if (fav) fav.href = src;
+    const pureEl = $('brand-logo-pure');
+    const animeEl = $('brand-logo-anime');
+    const customEl = $('brand-logo-custom');
+    if (customSrc && customEl && customEl.src !== customSrc) {
+      customEl.src = customSrc;
+    }
+    if (pureEl) pureEl.classList.toggle('is-hidden', resolved !== 'pure');
+    if (animeEl) animeEl.classList.toggle('is-hidden', resolved !== 'anime');
+    if (customEl) customEl.classList.toggle('is-hidden', resolved !== 'custom');
     const lbl = $('logo-label');
     if (lbl) lbl.textContent = LOGO_MODES[resolved].label;
     localStorage.setItem('xzip-logo-mode', resolved);
