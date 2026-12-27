@@ -10,7 +10,7 @@ permissions:
   contents: write
 
 env:
-  APP_VERSION: "1.4.10"
+  APP_VERSION: "1.4.11"
 
 jobs:
   build-windows:
