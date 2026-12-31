@@ -1656,7 +1656,7 @@ body {
   box-shadow: var(--shadow-sm);
 }
 .brand { border-bottom: none; }
-.brand-mark { border-radius: 16px; box-shadow: 0 4px 14px rgba(91, 107, 154, 0.35); }
+.brand-mark { border-radius: 11px; box-shadow: 0 2px 10px rgba(15, 23, 42, 0.22); }
 .nav-item { border-radius: 999px; border-color: transparent; box-shadow: none; }
 .nav-item.active { background: var(--accent-soft); color: var(--accent); box-shadow: none; }
 

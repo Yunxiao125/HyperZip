@@ -10,7 +10,7 @@ permissions:
   contents: write
 
 env:
-  APP_VERSION: "1.6.0"
+  APP_VERSION: "1.6.1"
 
 jobs:
   build-windows:
@@ -141,6 +141,7 @@ jobs:
             - **`xzip-${{ env.APP_VERSION }}-linux-x86_64.tar.zst`**：Linux x86_64 单文件二进制（含内嵌 Web 工作台）。
             - **`checksums.txt`**：所有发布文件的 SHA-256 校验值。
 
-            > 本次升级（v1.6.0）：
+            > 本次升级（v1.6.1）：
             > - **全新「极简温润治愈」视觉风格**（由 Stitch 设计稿 + `DESIGN.md` 驱动）：浅色雾奶白、深色助眠夜蓝双主题，28px 超大圆角卡片，丝滑渐变「呼吸光球」，等宽数字（tabular-nums）大字，细腻微拟物药丸按钮与内凹输入槽。
+            > - Logo 显示恢复为 v1.5.0 的样式（11px 小圆角）。
             > - 保留 v1.5.0 的默认解压目录与原生文件夹选择框。
