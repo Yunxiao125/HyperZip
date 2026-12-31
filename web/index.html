@@ -6,9 +6,6 @@
   <title>xZip — 高性能全格式压（解压）缩工作台</title>
   <link id="favicon" rel="icon" type="image/png" href="/logo.png" />
   <meta name="description" content="xZip 是基于 Rust 构建的下一代高性能压缩与解压工具，支持 ZIP、7Z、TAR.ZST、GZ、BZ2、XZ、LZ4、Brotli、Lzip、AES-256 加密、智能解压、免解压预览、分卷合并、校验修复与实时基准测试。" />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
@@ -24,7 +21,7 @@
         </div>
         <div class="brand-text">
           <span class="brand-name">xZip</span>
-          <span class="brand-sub">Rust Engine v1.4</span>
+          <span class="brand-sub">Rust Engine v1.5</span>
         </div>
       </div>
 
@@ -200,57 +197,78 @@
         <div class="explorer-shell" id="explorer-dropzone">
           <input type="file" id="inspect-file-input" hidden />
 
-          <!-- Big-Icon Ribbon Toolbar -->
+          <!-- Tactile Hardware-Key Ribbon Toolbar -->
           <div class="explorer-ribbon" role="toolbar" aria-label="压缩包操作工具栏">
             <button type="button" class="ribbon-btn" id="inspect-browse-btn" title="打开压缩包">
               <span class="ribbon-icon icon-open" aria-hidden="true">
-                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
               </span>
               <span class="ribbon-label">打开</span>
             </button>
             <button type="button" class="ribbon-btn" id="btn-ribbon-add" title="新建压缩包 / 添加文件">
               <span class="ribbon-icon icon-add" aria-hidden="true">
-                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
               </span>
               <span class="ribbon-label">添加</span>
             </button>
-            <button type="button" class="ribbon-btn" id="btn-extract-to" title="解压到指定目录或导出所选" disabled>
+            <span class="ribbon-sep" aria-hidden="true"></span>
+            <button type="button" class="ribbon-btn ribbon-btn-primary" id="btn-extract-to" title="拉起系统文件夹选择框，选择解压目标路径" disabled>
               <span class="ribbon-icon icon-extract-to" aria-hidden="true">
-                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
               </span>
-              <span class="ribbon-label">解压到</span>
+              <span class="ribbon-label">解压到...</span>
             </button>
-            <button type="button" class="ribbon-btn" id="btn-extract-selected" title="智能一键解压到当前目录" disabled>
+            <button type="button" class="ribbon-btn ribbon-btn-tinted" id="btn-extract-selected" title="智能一键解压到默认目录或当前目录" disabled>
               <span class="ribbon-icon icon-quick" aria-hidden="true">
-                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8v13H3V8"/><path d="M1 3h22v5H1z"/><path d="M10 12h4"/><polyline points="9 16 12 19 15 16"/></svg>
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8v13H3V8"/><path d="M1 3h22v5H1z"/><path d="M10 12h4"/><polyline points="9 16 12 19 15 16"/></svg>
               </span>
               <span class="ribbon-label">一键解压</span>
             </button>
             <span class="ribbon-sep" aria-hidden="true"></span>
-            <button type="button" class="ribbon-btn" id="btn-ribbon-delete" title="删除选中条目（ZIP 支持）" disabled>
+            <button type="button" class="ribbon-btn ribbon-btn-danger" id="btn-ribbon-delete" title="删除选中条目（ZIP 支持）" disabled>
               <span class="ribbon-icon icon-del" aria-hidden="true">
-                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>
               </span>
               <span class="ribbon-label">删除</span>
             </button>
             <button type="button" class="ribbon-btn" id="btn-inspect-test" title="验证压缩包完整性与 CRC32" disabled>
               <span class="ribbon-icon icon-test" aria-hidden="true">
-                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="9 12 11 14 15 10"/></svg>
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="9 12 11 14 15 10"/></svg>
               </span>
               <span class="ribbon-label">校验</span>
             </button>
             <button type="button" class="ribbon-btn" id="btn-ribbon-preview" title="预览选中文件（免解压）" disabled>
               <span class="ribbon-icon icon-preview" aria-hidden="true">
-                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
               </span>
               <span class="ribbon-label">预览</span>
             </button>
             <button type="button" class="ribbon-btn" id="btn-ribbon-tools" title="格式转换 / 损坏修复 / 分卷与哈希">
               <span class="ribbon-icon icon-tools" aria-hidden="true">
-                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
               </span>
               <span class="ribbon-label">工具</span>
             </button>
+          </div>
+
+          <!-- Default Extract Folder Bar -->
+          <div class="extract-dir-bar" id="extract-dir-bar">
+            <div class="extract-dir-info">
+              <span class="extract-dir-icon" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/><path d="M12 11v6"/><polyline points="9 14 12 11 15 14"/></svg>
+              </span>
+              <span class="extract-dir-label">默认解压目录：</span>
+              <div class="extract-dir-well">
+                <span class="extract-dir-value" id="default-extract-dir-display">未设置（默认同级目录）</span>
+              </div>
+            </div>
+            <div class="extract-dir-actions">
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-pick-default-dir" title="打开文件夹选择框设置默认解压目录">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+                <span>选择文件夹...</span>
+              </button>
+              <button type="button" class="btn btn-ghost btn-sm hidden" id="btn-clear-default-dir" title="清除默认解压目录，恢复同级目录">清除</button>
+            </div>
           </div>
 
           <!-- Address & Search Bar -->

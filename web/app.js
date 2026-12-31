@@ -119,6 +119,9 @@
         if (patch && patch.logo_mode) qs.set('logo_mode', patch.logo_mode);
         if (patch && patch.theme) qs.set('theme', patch.theme);
         if (patch && patch.custom_logo === '') qs.set('custom_logo', '');
+        if (patch && typeof patch.default_extract_dir === 'string') {
+          qs.set('default_extract_dir', patch.default_extract_dir);
+        }
         resp = await fetch(`/api/prefs?${qs.toString()}`);
       }
       if (!resp.ok) throw new Error(await parseError(resp, '保存设置失败'));
@@ -127,6 +130,71 @@
       return null;
     }
   }
+
+  let defaultExtractDir = localStorage.getItem('xzip-default-extract-dir') || '';
+
+  function syncDefaultExtractDirUi() {
+    const disp = $('default-extract-dir-display');
+    const clearBtn = $('btn-clear-default-dir');
+    if (disp) {
+      if (defaultExtractDir) {
+        disp.textContent = defaultExtractDir;
+        disp.title = defaultExtractDir;
+        disp.classList.remove('is-unset');
+      } else {
+        disp.textContent = '未设置（默认同级目录）';
+        disp.title = '点击右侧「选择文件夹...」设置默认解压目录';
+        disp.classList.add('is-unset');
+      }
+    }
+    if (clearBtn) {
+      clearBtn.classList.toggle('hidden', !defaultExtractDir);
+    }
+  }
+  syncDefaultExtractDirUi();
+
+  async function pickFolderNative(title = '选择解压目标文件夹') {
+    const qs = new URLSearchParams();
+    qs.set('title', title);
+    if (defaultExtractDir) qs.set('initial', defaultExtractDir);
+    const resp = await fetch(`/api/pick-folder?${qs.toString()}`);
+    if (!resp.ok) throw new Error(await parseError(resp, '无法拉起文件夹选择框'));
+    return await resp.json();
+  }
+
+  $('btn-pick-default-dir').addEventListener('click', async () => {
+    const btn = $('btn-pick-default-dir');
+    btn.disabled = true;
+    setStatus('正在打开系统文件夹选择框...', true);
+    try {
+      const res = await pickFolderNative('选择默认解压文件夹');
+      if (res && res.path) {
+        defaultExtractDir = res.path;
+        localStorage.setItem('xzip-default-extract-dir', defaultExtractDir);
+        syncDefaultExtractDirUi();
+        await persistPrefs({ default_extract_dir: defaultExtractDir });
+        setStatus(`已设置默认解压目录：${defaultExtractDir}`);
+      } else if (res && !res.supported) {
+        showCard($('inspect-alert'), escapeHtml(res.reason || '当前环境不支持系统文件夹弹窗'), 'warn');
+        setStatus(res.reason || '当前环境无图形界面文件夹弹窗');
+      } else {
+        setStatus('已取消选择默认解压目录');
+      }
+    } catch (err) {
+      showCard($('inspect-alert'), `选择文件夹失败：${escapeHtml(err.message)}`, 'error');
+      setStatus(`选择文件夹失败：${err.message}`);
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  $('btn-clear-default-dir').addEventListener('click', async () => {
+    defaultExtractDir = '';
+    localStorage.removeItem('xzip-default-extract-dir');
+    syncDefaultExtractDirUi();
+    await persistPrefs({ default_extract_dir: '' });
+    setStatus('已清除默认解压目录，将智能解压到当前同级目录');
+  });
 
   // Theme toggle
   const savedTheme = localStorage.getItem('hyperzip-theme') || 'light';
@@ -223,6 +291,14 @@
         localStorage.setItem('xzip-logo-mode', savedLogoMode);
         updateSidebarLogoLabel(savedLogoMode);
       }
+      if (typeof prefs.default_extract_dir === 'string' && prefs.default_extract_dir.trim()) {
+        defaultExtractDir = prefs.default_extract_dir.trim();
+        localStorage.setItem('xzip-default-extract-dir', defaultExtractDir);
+      } else {
+        defaultExtractDir = '';
+        localStorage.removeItem('xzip-default-extract-dir');
+      }
+      syncDefaultExtractDirUi();
     })
     .catch(() => {});
 
@@ -1022,9 +1098,10 @@
     }
   });
 
-  async function runExtract(destDir = null) {
+  async function runExtract(destDir = null, forceDownload = false) {
     if (!currentArchiveFile && !localArchiveInfo) return;
     const selected = Array.from(selectedPaths);
+    const resolvedDir = destDir || defaultExtractDir || null;
 
     try {
       if (localArchiveInfo) {
@@ -1038,9 +1115,28 @@
           body: JSON.stringify({
             password: $('inspect-password').value,
             selected,
-            dest_dir: destDir,
+            dest_dir: resolvedDir,
           }),
         });
+        if (!resp.ok) throw new Error(await parseError(resp, '解压失败'));
+        const rep = await resp.json();
+        showCard(
+          $('inspect-alert'),
+          `<strong>解压完成！</strong> 已提取 ${rep.files_extracted} 个文件（${fmtBytes(rep.total_bytes)}）到：<br/><code>${escapeHtml(rep.output_dir)}</code>`,
+          'success'
+        );
+        setStatus(`解压完成 -> ${rep.output_dir}`);
+      } else if (resolvedDir && !forceDownload) {
+        setStatus(
+          selected.length > 0 ? `正在解压所选 ${selected.length} 项到 ${resolvedDir}...` : `正在解压到 ${resolvedDir}...`,
+          true
+        );
+        const fd = new FormData();
+        fd.append('file', currentArchiveFile, currentArchiveFile.name);
+        fd.append('password', $('inspect-password').value);
+        fd.append('selected', JSON.stringify(selected));
+        fd.append('dest_dir', resolvedDir);
+        const resp = await fetch('/api/extract-to-dir', { method: 'POST', body: fd });
         if (!resp.ok) throw new Error(await parseError(resp, '解压失败'));
         const rep = await resp.json();
         showCard(
@@ -1072,14 +1168,49 @@
     }
   }
 
-  $('btn-extract-selected').addEventListener('click', () => runExtract(null));
-  $('btn-extract-to').addEventListener('click', () => {
+  $('btn-extract-selected').addEventListener('click', async () => {
+    if (defaultExtractDir) {
+      await runExtract(defaultExtractDir);
+      return;
+    }
     if (localArchiveInfo) {
-      const dest = window.prompt('请输入要解压到的目标文件夹路径（留空则解压到压缩包同级目录）：', '');
-      if (dest === null) return;
-      runExtract(dest.trim() || null);
-    } else {
-      runExtract(null);
+      await runExtract(null);
+      return;
+    }
+    setStatus('正在打开系统文件夹选择框...', true);
+    try {
+      const res = await pickFolderNative('选择解压目标文件夹');
+      if (res && res.path) {
+        await runExtract(res.path);
+      } else if (res && !res.supported) {
+        await runExtract(null, true);
+      } else {
+        setStatus('已取消解压');
+      }
+    } catch {
+      await runExtract(null, true);
+    }
+  });
+
+  $('btn-extract-to').addEventListener('click', async () => {
+    setStatus('正在打开系统文件夹选择框...', true);
+    try {
+      const res = await pickFolderNative('选择要解压到的目标文件夹');
+      if (res && res.path) {
+        await runExtract(res.path);
+      } else if (res && !res.supported) {
+        if (localArchiveInfo) {
+          showCard($('inspect-alert'), escapeHtml(res.reason || '当前环境不支持系统文件夹选择框'), 'warn');
+          setStatus(res.reason || '当前环境无文件夹选择框');
+        } else {
+          await runExtract(null, true);
+        }
+      } else {
+        setStatus('已取消选择解压目录');
+      }
+    } catch (err) {
+      showCard($('inspect-alert'), `拉起文件夹选择框失败：${escapeHtml(err.message)}`, 'error');
+      setStatus(`拉起文件夹选择框失败：${err.message}`);
     }
   });
 

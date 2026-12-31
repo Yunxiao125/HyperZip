@@ -1,0 +1,529 @@
+<!DOCTYPE html>
+
+<html class="light" lang="zh-CN"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>xZip · Rust Engine v1.5 — 浏览与解压</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "surface": "#f8f9fb",
+            "primary-container": "#2563eb",
+            "inverse-primary": "#b4c5ff",
+            "error-container": "#ffdad6",
+            "on-tertiary-fixed": "#360f00",
+            "inverse-on-surface": "#f0f1f3",
+            "on-secondary-container": "#00714e",
+            "tertiary-fixed": "#ffdbcd",
+            "primary-fixed": "#dbe1ff",
+            "on-tertiary-fixed-variant": "#7d2d00",
+            "surface-container-low": "#f3f4f6",
+            "on-tertiary-container": "#ffede6",
+            "surface-container-high": "#e7e8ea",
+            "on-error-container": "#93000a",
+            "primary-fixed-dim": "#b4c5ff",
+            "surface-dim": "#d9dadc",
+            "on-surface": "#191c1e",
+            "on-primary-fixed-variant": "#003ea8",
+            "surface-container": "#edeef0",
+            "secondary-fixed": "#85f8c4",
+            "on-primary-fixed": "#00174b",
+            "on-tertiary": "#ffffff",
+            "on-surface-variant": "#434655",
+            "on-secondary-fixed-variant": "#005137",
+            "surface-variant": "#e1e2e4",
+            "primary": "#004ac6",
+            "surface-tint": "#0053db",
+            "outline-variant": "#c3c6d7",
+            "surface-container-lowest": "#ffffff",
+            "on-background": "#191c1e",
+            "background": "#f8f9fb",
+            "tertiary-fixed-dim": "#ffb596",
+            "error": "#ba1a1a",
+            "on-primary-container": "#eeefff",
+            "surface-bright": "#f8f9fb",
+            "secondary-container": "#82f5c1",
+            "on-primary": "#ffffff",
+            "surface-container-highest": "#e1e2e4",
+            "on-secondary-fixed": "#002114",
+            "on-error": "#ffffff",
+            "tertiary-container": "#bc4800",
+            "on-secondary": "#ffffff",
+            "secondary": "#006c4a",
+            "tertiary": "#943700",
+            "outline": "#737686",
+            "inverse-surface": "#2e3132",
+            "secondary-fixed-dim": "#68dba9"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.125rem",
+            "lg": "0.25rem",
+            "xl": "0.5rem",
+            "full": "0.75rem"
+          },
+          "spacing": {
+            "space-xl": "1.5rem",
+            "margin": "1rem",
+            "space-sm": "0.5rem",
+            "gutter": "0.75rem",
+            "space-md": "0.75rem",
+            "space-xs": "0.25rem",
+            "space-lg": "1rem"
+          },
+          "fontFamily": {
+            "label-md": ["Inter"],
+            "mono-md": ["JetBrains Mono"],
+            "body-md": ["Inter"],
+            "headline-md": ["Inter"],
+            "body-sm": ["Inter"],
+            "label-sm": ["Inter"],
+            "headline-lg": ["Inter"],
+            "body-lg": ["Inter"],
+            "mono-sm": ["JetBrains Mono"],
+            "label-lg": ["Inter"],
+            "headline-sm": ["Inter"]
+          },
+          "fontSize": {
+            "label-md": ["12px", { "lineHeight": "16px", "fontWeight": "500" }],
+            "mono-md": ["13px", { "lineHeight": "18px", "fontWeight": "400" }],
+            "body-md": ["13px", { "lineHeight": "18px", "fontWeight": "400" }],
+            "headline-md": ["18px", { "lineHeight": "24px", "letterSpacing": "-0.015em", "fontWeight": "600" }],
+            "body-sm": ["12px", { "lineHeight": "16px", "fontWeight": "400" }],
+            "label-sm": ["11px", { "lineHeight": "14px", "letterSpacing": "0.02em", "fontWeight": "600" }],
+            "headline-lg": ["24px", { "lineHeight": "32px", "letterSpacing": "-0.02em", "fontWeight": "600" }],
+            "body-lg": ["14px", { "lineHeight": "20px", "fontWeight": "400" }],
+            "mono-sm": ["11px", { "lineHeight": "16px", "fontWeight": "500" }],
+            "label-lg": ["13px", { "lineHeight": "18px", "fontWeight": "500" }],
+            "headline-sm": ["15px", { "lineHeight": "20px", "letterSpacing": "-0.01em", "fontWeight": "600" }]
+          }
+        }
+      }
+    }
+  </script>
+<style>
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 20;
+      user-select: none;
+    }
+    .hardware-key {
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85), 0 1px 2px rgba(24, 26, 31, 0.05);
+    }
+    .dark .hardware-key {
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 1px 2px rgba(0, 0, 0, 0.25);
+    }
+    .hardware-key:active {
+      transform: translateY(1px);
+    }
+    .hardware-key-primary {
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 1px 2px rgba(24, 26, 31, 0.12);
+    }
+    .hardware-key-primary:active {
+      transform: translateY(1px);
+    }
+    .recessed-well {
+      box-shadow: inset 0 1px 2px rgba(24, 26, 31, 0.06);
+    }
+    .dark .recessed-well {
+      box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.3);
+    }
+    .elevated-panel {
+      box-shadow: 0 2px 6px rgba(24, 26, 31, 0.05);
+    }
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+  </style>
+</head>
+<body class="bg-surface dark:bg-inverse-surface text-on-surface dark:text-inverse-on-surface antialiased overflow-hidden">
+<div class="flex h-screen w-screen overflow-hidden">
+<!-- Left Navigation Sidebar (244px fixed) -->
+<aside class="flex flex-col justify-between h-screen w-[244px] shrink-0 p-space-md bg-surface-container-low dark:bg-inverse-surface border-r border-outline-variant dark:border-outline shadow-sm dark:shadow-none select-none">
+<!-- Top Brand Mark + Navigation -->
+<div class="flex flex-col gap-space-lg">
+<!-- Brand Header -->
+<div class="flex items-center gap-space-md px-space-xs py-space-xs">
+<div class="w-9 h-9 rounded-xl bg-primary-container flex items-center justify-center text-on-primary hardware-key-primary shrink-0">
+<span class="material-symbols-outlined text-[20px]">deployed_code</span>
+</div>
+<div class="flex flex-col min-w-0">
+<span class="font-headline-md text-headline-md text-on-surface dark:text-inverse-on-surface tracking-tight">xZip</span>
+<span class="font-mono-sm text-mono-sm text-on-surface-variant dark:text-surface-variant bg-surface-container-high dark:bg-surface-container-highest/10 px-1.5 py-0.5 rounded w-fit mt-0.5">Rust Engine v1.5</span>
+</div>
+</div>
+<!-- Vertical Navigation Tabs -->
+<nav class="flex flex-col gap-space-xs mt-space-xs">
+<a class="flex items-center gap-space-md py-2 pr-3 rounded-lg text-on-surface-variant dark:text-surface-variant pl-3 hover:bg-surface-container dark:hover:bg-surface-container-high/10 hover:text-on-surface dark:hover:text-inverse-on-surface transition-all duration-150 active:translate-y-[1px]" href="#">
+<span class="material-symbols-outlined text-[18px]">archive</span>
+<span class="font-label-md text-label-md">压缩打包</span>
+</a>
+<a class="flex items-center gap-space-md py-2 pr-3 rounded-r-lg text-primary dark:text-inverse-primary font-semibold border-l-2 border-primary dark:border-inverse-primary pl-3 bg-surface-container-lowest/70 dark:bg-surface-container-high/10 transition-all duration-150 active:translate-y-[1px]" href="#">
+<span class="material-symbols-outlined text-[18px]" style="font-variation-settings: 'FILL' 1;">folder_open</span>
+<span class="font-label-md text-label-md">浏览与解压</span>
+</a>
+<a class="flex items-center gap-space-md py-2 pr-3 rounded-lg text-on-surface-variant dark:text-surface-variant pl-3 hover:bg-surface-container dark:hover:bg-surface-container-high/10 hover:text-on-surface dark:hover:text-inverse-on-surface transition-all duration-150 active:translate-y-[1px]" href="#">
+<span class="material-symbols-outlined text-[18px]">build</span>
+<span class="font-label-md text-label-md">转换 / 校验 / 修复</span>
+</a>
+<a class="flex items-center gap-space-md py-2 pr-3 rounded-lg text-on-surface-variant dark:text-surface-variant pl-3 hover:bg-surface-container dark:hover:bg-surface-container-high/10 hover:text-on-surface dark:hover:text-inverse-on-surface transition-all duration-150 active:translate-y-[1px]" href="#">
+<span class="material-symbols-outlined text-[18px]">tag</span>
+<span class="font-label-md text-label-md">分卷与哈希</span>
+</a>
+<a class="flex items-center gap-space-md py-2 pr-3 rounded-lg text-on-surface-variant dark:text-surface-variant pl-3 hover:bg-surface-container dark:hover:bg-surface-container-high/10 hover:text-on-surface dark:hover:text-inverse-on-surface transition-all duration-150 active:translate-y-[1px]" href="#">
+<span class="material-symbols-outlined text-[18px]">speed</span>
+<span class="font-label-md text-label-md">算法基准测试</span>
+</a>
+</nav>
+</div>
+<!-- Bottom Utility Stack -->
+<div class="flex flex-col gap-space-sm pt-space-md border-t border-outline-variant dark:border-outline">
+<!-- Engine Status -->
+<div class="flex items-center gap-space-sm px-2.5 py-2 rounded-lg bg-surface-container-lowest dark:bg-surface-container-high/10 border border-outline-variant dark:border-outline recessed-well">
+<span class="w-2 h-2 rounded-full bg-secondary shrink-0"></span>
+<span class="material-symbols-outlined text-[15px] text-on-surface-variant dark:text-surface-variant">memory</span>
+<span class="font-mono-sm text-mono-sm text-on-surface dark:text-inverse-on-surface truncate">8 线程 · 18 种格式</span>
+</div>
+<!-- Tactile Utility Buttons -->
+<div class="grid grid-cols-2 gap-space-sm">
+<button class="flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-surface-container-lowest dark:bg-surface-container-high/10 border border-outline-variant dark:border-outline text-on-surface dark:text-inverse-on-surface hardware-key hover:bg-surface-container transition-all duration-150" type="button">
+<span class="material-symbols-outlined text-[16px] text-on-surface-variant">palette</span>
+<span class="font-label-sm text-label-sm">图标选择</span>
+</button>
+<button class="flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-surface-container-lowest dark:bg-surface-container-high/10 border border-outline-variant dark:border-outline text-on-surface dark:text-inverse-on-surface hardware-key hover:bg-surface-container transition-all duration-150" id="theme-toggle" type="button">
+<span class="material-symbols-outlined text-[16px] text-on-surface-variant" id="theme-icon">dark_mode</span>
+<span class="font-label-sm text-label-sm">主题切换</span>
+</button>
+</div>
+</div>
+</aside>
+<!-- Main Workbench Column -->
+<div class="flex flex-col flex-1 min-w-0 h-screen bg-surface dark:bg-inverse-surface">
+<!-- Main Header -->
+<header class="flex items-center justify-between px-space-xl py-space-md bg-surface-container-lowest dark:bg-inverse-surface border-b border-outline-variant dark:border-outline shrink-0">
+<div class="flex flex-col">
+<h1 class="font-headline-lg text-headline-lg text-on-surface dark:text-inverse-on-surface">浏览与解压</h1>
+<p class="font-body-sm text-body-sm text-on-surface-variant dark:text-surface-variant">高速浏览归档目录树、校验完整性并执行精确解压</p>
+</div>
+<div class="flex items-center gap-space-md">
+<div class="flex items-center gap-space-sm px-3 py-1 rounded-full bg-secondary-container/40 border border-secondary/20">
+<span class="w-2 h-2 rounded-full bg-secondary"></span>
+<span class="font-label-md text-label-md text-on-secondary-container">就绪</span>
+</div>
+</div>
+</header>
+<!-- Explorer Extraction Workbench Container -->
+<main class="flex-1 flex flex-col min-h-0 p-margin gap-gutter overflow-hidden">
+<!-- Tactile Big-Icon Ribbon Toolbar -->
+<section class="flex items-center gap-space-sm p-space-sm bg-surface-container-lowest dark:bg-surface-container-high/5 border border-outline-variant dark:border-outline rounded-xl elevated-panel shrink-0 overflow-x-auto">
+<!-- 打开 -->
+<button class="flex flex-col items-center justify-center gap-1 min-w-[72px] px-3 py-2 rounded-lg bg-surface-container-lowest dark:bg-surface-container-high/10 border border-outline-variant dark:border-outline hardware-key hover:bg-surface-container-low transition-all duration-150" type="button">
+<div class="w-8 h-8 rounded-lg bg-surface-container-low flex items-center justify-center text-on-surface">
+<span class="material-symbols-outlined text-[20px]">folder_open</span>
+</div>
+<span class="font-label-md text-label-md text-on-surface dark:text-inverse-on-surface">打开</span>
+</button>
+<!-- 添加 -->
+<button class="flex flex-col items-center justify-center gap-1 min-w-[72px] px-3 py-2 rounded-lg bg-surface-container-lowest dark:bg-surface-container-high/10 border border-outline-variant dark:border-outline hardware-key hover:bg-surface-container-low transition-all duration-150" type="button">
+<div class="w-8 h-8 rounded-lg bg-surface-container-low flex items-center justify-center text-on-surface">
+<span class="material-symbols-outlined text-[20px]">add_box</span>
+</div>
+<span class="font-label-md text-label-md text-on-surface dark:text-inverse-on-surface">添加</span>
+</button>
+<div class="w-px h-10 bg-outline-variant/60 mx-1"></div>
+<!-- 解压到... (Primary Tactile Cobalt-Blue CTA) -->
+<button class="flex flex-col items-center justify-center gap-1 min-w-[84px] px-3.5 py-2 rounded-lg bg-primary-container border border-primary text-on-primary hardware-key-primary hover:bg-primary transition-all duration-150" type="button">
+<div class="w-8 h-8 rounded-lg bg-on-primary/15 flex items-center justify-center text-on-primary">
+<span class="material-symbols-outlined text-[20px]">unarchive</span>
+</div>
+<span class="font-label-md text-label-md text-on-primary">解压到...</span>
+</button>
+<!-- 一键解压 (Secondary Tactile CTA) -->
+<button class="flex flex-col items-center justify-center gap-1 min-w-[84px] px-3.5 py-2 rounded-lg bg-primary-fixed/40 dark:bg-primary-container/20 border border-primary/30 text-primary dark:text-inverse-primary hardware-key hover:bg-primary-fixed/60 transition-all duration-150" type="button">
+<div class="w-8 h-8 rounded-lg bg-primary/10 flex items-center justify-center text-primary dark:text-inverse-primary">
+<span class="material-symbols-outlined text-[20px]">bolt</span>
+</div>
+<span class="font-label-md text-label-md">一键解压</span>
+</button>
+<div class="w-px h-10 bg-outline-variant/60 mx-1"></div>
+<!-- 删除 -->
+<button class="flex flex-col items-center justify-center gap-1 min-w-[72px] px-3 py-2 rounded-lg bg-surface-container-lowest dark:bg-surface-container-high/10 border border-outline-variant dark:border-outline hardware-key hover:bg-error-container/30 hover:border-error/40 transition-all duration-150" type="button">
+<div class="w-8 h-8 rounded-lg bg-error-container/40 flex items-center justify-center text-error">
+<span class="material-symbols-outlined text-[20px]">delete</span>
+</div>
+<span class="font-label-md text-label-md text-on-surface dark:text-inverse-on-surface">删除</span>
+</button>
+<!-- 校验 -->
+<button class="flex flex-col items-center justify-center gap-1 min-w-[72px] px-3 py-2 rounded-lg bg-surface-container-lowest dark:bg-surface-container-high/10 border border-outline-variant dark:border-outline hardware-key hover:bg-surface-container-low transition-all duration-150" type="button">
+<div class="w-8 h-8 rounded-lg bg-secondary-container/40 flex items-center justify-center text-secondary">
+<span class="material-symbols-outlined text-[20px]">verified</span>
+</div>
+<span class="font-label-md text-label-md text-on-surface dark:text-inverse-on-surface">校验</span>
+</button>
+<!-- 预览 -->
+<button class="flex flex-col items-center justify-center gap-1 min-w-[72px] px-3 py-2 rounded-lg bg-surface-container-lowest dark:bg-surface-container-high/10 border border-outline-variant dark:border-outline hardware-key hover:bg-surface-container-low transition-all duration-150" type="button">
+<div class="w-8 h-8 rounded-lg bg-surface-container-low flex items-center justify-center text-on-surface">
+<span class="material-symbols-outlined text-[20px]">visibility</span>
+</div>
+<span class="font-label-md text-label-md text-on-surface dark:text-inverse-on-surface">预览</span>
+</button>
+<!-- 工具 -->
+<button class="flex flex-col items-center justify-center gap-1 min-w-[72px] px-3 py-2 rounded-lg bg-surface-container-lowest dark:bg-surface-container-high/10 border border-outline-variant dark:border-outline hardware-key hover:bg-surface-container-low transition-all duration-150" type="button">
+<div class="w-8 h-8 rounded-lg bg-surface-container-low flex items-center justify-center text-on-surface">
+<span class="material-symbols-outlined text-[20px]">construction</span>
+</div>
+<span class="font-label-md text-label-md text-on-surface dark:text-inverse-on-surface">工具</span>
+</button>
+</section>
+<!-- Default Extract Folder Bar -->
+<section class="flex items-center justify-between gap-space-md px-space-md py-space-sm bg-surface-container-lowest dark:bg-surface-container-high/5 border border-outline-variant dark:border-outline rounded-xl elevated-panel shrink-0">
+<div class="flex items-center gap-space-sm min-w-0 flex-1">
+<span class="material-symbols-outlined text-[18px] text-on-surface-variant shrink-0">drive_folder_upload</span>
+<span class="font-label-md text-label-md text-on-surface-variant shrink-0">默认解压目录：</span>
+<div class="flex items-center px-2.5 py-1 rounded-lg bg-surface-container-low dark:bg-surface-container-high/10 border border-outline-variant dark:border-outline recessed-well min-w-0">
+<span class="font-mono-md text-mono-md text-on-surface dark:text-inverse-on-surface truncate">D:\Downloads\Extracted</span>
+</div>
+</div>
+<div class="flex items-center gap-space-sm shrink-0">
+<button class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-surface-container-lowest dark:bg-surface-container-high/10 border border-outline-variant dark:border-outline font-label-md text-label-md text-on-surface dark:text-inverse-on-surface hardware-key hover:bg-surface-container-low transition-all duration-150" type="button">
+<span class="material-symbols-outlined text-[16px]">folder</span>
+<span>选择文件夹...</span>
+</button>
+<button class="px-2.5 py-1.5 rounded-lg font-label-md text-label-md text-on-surface-variant hover:text-on-surface hover:bg-surface-container-low transition-colors" type="button">
+              清除
+            </button>
+</div>
+</section>
+<!-- Address & Search Bar + Sortable Archive Entry Table -->
+<section class="flex-1 flex flex-col min-h-0 bg-surface-container-lowest dark:bg-surface-container-high/5 border border-outline-variant dark:border-outline rounded-xl elevated-panel overflow-hidden">
+<!-- Address & Search Bar -->
+<div class="flex items-center gap-space-sm px-space-md py-space-sm border-b border-outline-variant dark:border-outline bg-surface-container-low/50 dark:bg-surface-container-high/10 shrink-0">
+<!-- Up & Refresh -->
+<button class="p-1.5 rounded-lg bg-surface-container-lowest dark:bg-surface-container-high/10 border border-outline-variant dark:border-outline text-on-surface hardware-key hover:bg-surface-container-low" title="上一级目录" type="button">
+<span class="material-symbols-outlined text-[18px] block">arrow_upward</span>
+</button>
+<button class="p-1.5 rounded-lg bg-surface-container-lowest dark:bg-surface-container-high/10 border border-outline-variant dark:border-outline text-on-surface hardware-key hover:bg-surface-container-low" title="刷新" type="button">
+<span class="material-symbols-outlined text-[18px] block">refresh</span>
+</button>
+<!-- Breadcrumb Address Box -->
+<div class="flex items-center gap-1.5 flex-1 px-3 py-1.5 rounded-lg bg-surface-container-low dark:bg-surface-container-high/10 border border-outline-variant dark:border-outline recessed-well min-w-0">
+<span class="material-symbols-outlined text-[16px] text-primary shrink-0">inventory_2</span>
+<span class="font-mono-md text-mono-md text-on-surface dark:text-inverse-on-surface font-medium truncate">project_release_v1.5.7z</span>
+<span class="text-on-surface-variant font-mono-md text-mono-md">/</span>
+</div>
+<!-- Password Field -->
+<div class="flex items-center gap-1.5 w-44 px-2.5 py-1.5 rounded-lg bg-surface-container-low dark:bg-surface-container-high/10 border border-outline-variant dark:border-outline recessed-well focus-within:border-primary-container">
+<span class="material-symbols-outlined text-[16px] text-on-surface-variant shrink-0">lock</span>
+<input class="w-full bg-transparent border-none p-0 font-mono-sm text-mono-sm text-on-surface dark:text-inverse-on-surface placeholder:text-on-surface-variant/60 focus:ring-0" placeholder="归档密码..." type="password"/>
+</div>
+<!-- Search Input -->
+<div class="flex items-center gap-1.5 w-56 px-2.5 py-1.5 rounded-lg bg-surface-container-low dark:bg-surface-container-high/10 border border-outline-variant dark:border-outline recessed-well focus-within:border-primary-container">
+<span class="material-symbols-outlined text-[16px] text-on-surface-variant shrink-0">search</span>
+<input class="w-full bg-transparent border-none p-0 font-body-sm text-body-sm text-on-surface dark:text-inverse-on-surface placeholder:text-on-surface-variant/60 focus:ring-0" id="archive-search" placeholder="搜索归档内文件..." type="text"/>
+</div>
+</div>
+<!-- Sortable Archive Entry Table -->
+<div class="flex-1 overflow-auto">
+<table class="w-full text-left border-collapse">
+<thead class="sticky top-0 bg-surface-container-low dark:bg-surface-container-high/20 border-b border-outline-variant dark:border-outline z-10">
+<tr class="h-8 select-none">
+<th class="w-10 px-3 text-center">
+<input class="w-4 h-4 rounded border-outline-variant text-primary-container focus:ring-primary-container" id="select-all" type="checkbox"/>
+</th>
+<th class="px-3 font-label-sm text-label-sm text-on-surface-variant cursor-pointer hover:text-on-surface">
+<div class="flex items-center gap-1">
+<span>名称</span>
+<span class="material-symbols-outlined text-[14px]">arrow_drop_down</span>
+</div>
+</th>
+<th class="px-3 font-label-sm text-label-sm text-on-surface-variant text-right cursor-pointer hover:text-on-surface">原始大小</th>
+<th class="px-3 font-label-sm text-label-sm text-on-surface-variant text-right cursor-pointer hover:text-on-surface">压缩后大小</th>
+<th class="px-3 font-label-sm text-label-sm text-on-surface-variant cursor-pointer hover:text-on-surface">类型</th>
+<th class="px-3 font-label-sm text-label-sm text-on-surface-variant cursor-pointer hover:text-on-surface">修改时间</th>
+<th class="px-3 font-label-sm text-label-sm text-on-surface-variant text-right cursor-pointer hover:text-on-surface">压缩率</th>
+</tr>
+</thead>
+<tbody class="divide-y divide-outline-variant/60 dark:divide-outline/40" id="archive-tbody">
+<!-- Row 1: src/ (Checked) -->
+<tr class="h-8 hover:bg-surface-container-low/70 dark:hover:bg-surface-container-high/10 transition-colors" data-size="8.4">
+<td class="px-3 text-center">
+<input checked="" class="row-checkbox w-4 h-4 rounded border-outline-variant text-primary-container focus:ring-primary-container" type="checkbox"/>
+</td>
+<td class="px-3">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-[17px] text-primary" style="font-variation-settings: 'FILL' 1;">folder</span>
+<span class="font-body-md text-body-md text-on-surface dark:text-inverse-on-surface font-medium">src/</span>
+</div>
+</td>
+<td class="px-3 text-right font-mono-sm text-mono-sm text-on-surface tabular-nums">8.40 MiB</td>
+<td class="px-3 text-right font-mono-sm text-mono-sm text-on-surface-variant tabular-nums">2.18 MiB</td>
+<td class="px-3 font-body-sm text-body-sm text-on-surface-variant">文件夹</td>
+<td class="px-3 font-mono-sm text-mono-sm text-on-surface-variant tabular-nums">2025-05-12 14:22</td>
+<td class="px-3 text-right font-mono-sm text-mono-sm text-secondary font-medium tabular-nums">26.0%</td>
+</tr>
+<!-- Row 2: docs/ -->
+<tr class="h-8 hover:bg-surface-container-low/70 dark:hover:bg-surface-container-high/10 transition-colors" data-size="3.1">
+<td class="px-3 text-center">
+<input class="row-checkbox w-4 h-4 rounded border-outline-variant text-primary-container focus:ring-primary-container" type="checkbox"/>
+</td>
+<td class="px-3">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-[17px] text-primary" style="font-variation-settings: 'FILL' 1;">folder</span>
+<span class="font-body-md text-body-md text-on-surface dark:text-inverse-on-surface font-medium">docs/</span>
+</div>
+</td>
+<td class="px-3 text-right font-mono-sm text-mono-sm text-on-surface tabular-nums">3.10 MiB</td>
+<td class="px-3 text-right font-mono-sm text-mono-sm text-on-surface-variant tabular-nums">742 KiB</td>
+<td class="px-3 font-body-sm text-body-sm text-on-surface-variant">文件夹</td>
+<td class="px-3 font-mono-sm text-mono-sm text-on-surface-variant tabular-nums">2025-05-11 09:45</td>
+<td class="px-3 text-right font-mono-sm text-mono-sm text-secondary font-medium tabular-nums">23.4%</td>
+</tr>
+<!-- Row 3: assets/ (Checked) -->
+<tr class="h-8 hover:bg-surface-container-low/70 dark:hover:bg-surface-container-high/10 transition-colors" data-size="4.6">
+<td class="px-3 text-center">
+<input checked="" class="row-checkbox w-4 h-4 rounded border-outline-variant text-primary-container focus:ring-primary-container" type="checkbox"/>
+</td>
+<td class="px-3">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-[17px] text-primary" style="font-variation-settings: 'FILL' 1;">folder</span>
+<span class="font-body-md text-body-md text-on-surface dark:text-inverse-on-surface font-medium">assets/</span>
+</div>
+</td>
+<td class="px-3 text-right font-mono-sm text-mono-sm text-on-surface tabular-nums">4.60 MiB</td>
+<td class="px-3 text-right font-mono-sm text-mono-sm text-on-surface-variant tabular-nums">3.95 MiB</td>
+<td class="px-3 font-body-sm text-body-sm text-on-surface-variant">文件夹</td>
+<td class="px-3 font-mono-sm text-mono-sm text-on-surface-variant tabular-nums">2025-05-10 18:03</td>
+<td class="px-3 text-right font-mono-sm text-mono-sm text-on-surface-variant tabular-nums">85.9%</td>
+</tr>
+<!-- Row 4: xzip_core.dll (Checked) -->
+<tr class="h-8 hover:bg-surface-container-low/70 dark:hover:bg-surface-container-high/10 transition-colors" data-size="1.2">
+<td class="px-3 text-center">
+<input checked="" class="row-checkbox w-4 h-4 rounded border-outline-variant text-primary-container focus:ring-primary-container" type="checkbox"/>
+</td>
+<td class="px-3">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-[17px] text-on-surface-variant">settings_applications</span>
+<span class="font-mono-md text-mono-md text-on-surface dark:text-inverse-on-surface">xzip_core.dll</span>
+</div>
+</td>
+<td class="px-3 text-right font-mono-sm text-mono-sm text-on-surface tabular-nums">1.20 MiB</td>
+<td class="px-3 text-right font-mono-sm text-mono-sm text-on-surface-variant tabular-nums">486 KiB</td>
+<td class="px-3 font-body-sm text-body-sm text-on-surface-variant">动态链接库</td>
+<td class="px-3 font-mono-sm text-mono-sm text-on-surface-variant tabular-nums">2025-05-12 16:10</td>
+<td class="px-3 text-right font-mono-sm text-mono-sm text-secondary font-medium tabular-nums">39.5%</td>
+</tr>
+<!-- Row 5: Cargo.toml -->
+<tr class="h-8 hover:bg-surface-container-low/70 dark:hover:bg-surface-container-high/10 transition-colors" data-size="0.01">
+<td class="px-3 text-center">
+<input class="row-checkbox w-4 h-4 rounded border-outline-variant text-primary-container focus:ring-primary-container" type="checkbox"/>
+</td>
+<td class="px-3">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-[17px] text-on-surface-variant">description</span>
+<span class="font-mono-md text-mono-md text-on-surface dark:text-inverse-on-surface">Cargo.toml</span>
+</div>
+</td>
+<td class="px-3 text-right font-mono-sm text-mono-sm text-on-surface tabular-nums">4.2 KiB</td>
+<td class="px-3 text-right font-mono-sm text-mono-sm text-on-surface-variant tabular-nums">1.6 KiB</td>
+<td class="px-3 font-body-sm text-body-sm text-on-surface-variant">TOML 配置</td>
+<td class="px-3 font-mono-sm text-mono-sm text-on-surface-variant tabular-nums">2025-05-12 11:05</td>
+<td class="px-3 text-right font-mono-sm text-mono-sm text-secondary font-medium tabular-nums">38.1%</td>
+</tr>
+<!-- Row 6: README.md -->
+<tr class="h-8 hover:bg-surface-container-low/70 dark:hover:bg-surface-container-high/10 transition-colors" data-size="0.02">
+<td class="px-3 text-center">
+<input class="row-checkbox w-4 h-4 rounded border-outline-variant text-primary-container focus:ring-primary-container" type="checkbox"/>
+</td>
+<td class="px-3">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-[17px] text-on-surface-variant">markdown</span>
+<span class="font-mono-md text-mono-md text-on-surface dark:text-inverse-on-surface">README.md</span>
+</div>
+</td>
+<td class="px-3 text-right font-mono-sm text-mono-sm text-on-surface tabular-nums">18.5 KiB</td>
+<td class="px-3 text-right font-mono-sm text-mono-sm text-on-surface-variant tabular-nums">6.4 KiB</td>
+<td class="px-3 font-body-sm text-body-sm text-on-surface-variant">Markdown 文档</td>
+<td class="px-3 font-mono-sm text-mono-sm text-on-surface-variant tabular-nums">2025-05-09 20:14</td>
+<td class="px-3 text-right font-mono-sm text-mono-sm text-secondary font-medium tabular-nums">34.6%</td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+</main>
+<!-- Footer Status Bar (Telemetry) -->
+<footer class="flex justify-between items-center w-full px-margin py-space-xs bg-surface-container-low dark:bg-inverse-surface border-t border-outline-variant dark:border-outline shrink-0">
+<div class="flex items-center gap-space-md">
+<span class="font-mono-sm text-mono-sm text-on-surface dark:text-inverse-on-surface font-medium" id="selection-summary">已选中 3 项 · 14.2 MiB</span>
+<span class="text-outline-variant">|</span>
+<span class="font-mono-sm text-mono-sm text-on-surface-variant dark:text-surface-variant">xZip · Rust Engine v1.5 · 8 线程 · 18 种格式</span>
+</div>
+<div class="flex items-center gap-space-sm">
+<!-- Format Badges -->
+<span class="px-1.5 py-0.5 rounded bg-surface-container-high dark:bg-surface-container-highest/10 font-mono-sm text-mono-sm text-on-surface dark:text-inverse-on-surface border border-outline-variant">7Z</span>
+<span class="px-1.5 py-0.5 rounded bg-surface-container-high dark:bg-surface-container-highest/10 font-mono-sm text-mono-sm text-on-surface dark:text-inverse-on-surface border border-outline-variant">LZMA2</span>
+<span class="px-1.5 py-0.5 rounded bg-secondary-container/40 font-mono-sm text-mono-sm text-on-secondary-container border border-secondary/20">AES-256</span>
+<span class="text-outline-variant mx-1">|</span>
+<!-- Telemetry Links -->
+<div class="flex items-center gap-space-md">
+<a class="font-label-sm text-label-sm text-secondary dark:text-secondary-fixed font-semibold hover:opacity-80 transition-opacity duration-150" href="#">引擎状态</a>
+<a class="font-label-sm text-label-sm text-on-surface-variant dark:text-surface-variant hover:text-on-surface dark:hover:text-inverse-on-surface transition-opacity duration-150" href="#">压缩率</a>
+<a class="font-label-sm text-label-sm text-on-surface-variant dark:text-surface-variant hover:text-on-surface dark:hover:text-inverse-on-surface transition-opacity duration-150" href="#">吞吐量</a>
+</div>
+</div>
+</footer>
+</div>
+</div>
+<script>
+    // Selection summary updater
+    const checkboxes = document.querySelectorAll('.row-checkbox');
+    const selectAll = document.getElementById('select-all');
+    const summaryEl = document.getElementById('selection-summary');
+
+    function updateSummary() {
+      let count = 0;
+      let totalSize = 0;
+      checkboxes.forEach(cb => {
+        if (cb.checked) {
+          count++;
+          const row = cb.closest('tr');
+          totalSize += parseFloat(row.dataset.size || 0);
+        }
+      });
+      summaryEl.textContent = `已选中 ${count} 项 · ${totalSize.toFixed(1)} MiB`;
+    }
+
+    checkboxes.forEach(cb => cb.addEventListener('change', updateSummary));
+    selectAll.addEventListener('change', (e) => {
+      checkboxes.forEach(cb => cb.checked = e.target.checked);
+      updateSummary();
+    });
+
+    // Search filter
+    const searchInput = document.getElementById('archive-search');
+    const rows = document.querySelectorAll('#archive-tbody tr');
+    searchInput.addEventListener('input', (e) => {
+      const q = e.target.value.toLowerCase();
+      rows.forEach(row => {
+        const text = row.innerText.toLowerCase();
+        row.style.display = text.includes(q) ? '' : 'none';
+      });
+    });
+
+    // Theme toggle
+    const themeToggle = document.getElementById('theme-toggle');
+    const themeIcon = document.getElementById('theme-icon');
+    themeToggle.addEventListener('click', () => {
+      const html = document.documentElement;
+      html.classList.toggle('dark');
+      themeIcon.textContent = html.classList.contains('dark') ? 'light_mode' : 'dark_mode';
+    });
+  </script>
+</body></html>

@@ -31,6 +31,8 @@ pub struct UserPrefs {
     pub theme: String,
     #[serde(default)]
     pub custom_logo: Option<String>,
+    #[serde(default)]
+    pub default_extract_dir: Option<String>,
 }
 
 fn default_logo_mode() -> String {
@@ -47,6 +49,7 @@ impl Default for UserPrefs {
             logo_mode: default_logo_mode(),
             theme: default_theme(),
             custom_logo: None,
+            default_extract_dir: None,
         }
     }
 }
@@ -419,7 +422,7 @@ async fn save_single_upload(
                 "password" | "input_password" => password = text,
                 "entry" => entry = text,
                 "selected" => selected = text,
-                "target_format" | "part_size" => extra1 = text,
+                "target_format" | "part_size" | "dest_dir" => extra1 = text,
                 "level" | "output_password" => {
                     if name == "level" {
                         extra2 = text;
@@ -472,6 +475,7 @@ async fn api_preview(mut multipart: Multipart) -> Response {
         return api_err(StatusCode::BAD_REQUEST, "No archive uploaded");
     };
     let pw = if password.is_empty() { None } else { Some(password) };
+
     let res = tokio::task::spawn_blocking(move || preview_entry(&path, &entry, pw.as_deref(), 512 * 1024))
         .await
         .map_err(|e| e.to_string())
@@ -567,6 +571,52 @@ async fn api_extract_download(mut multipart: Multipart) -> Response {
             ),
             Err(e) => api_err(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
         },
+        Err(msg) => api_err(StatusCode::BAD_REQUEST, msg),
+    }
+}
+
+async fn api_extract_to_dir(mut multipart: Multipart) -> Response {
+    let tmp = match TempDir::new() {
+        Ok(t) => t,
+        Err(e) => return api_err(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
+    };
+    let (file_path, password, _, selected_json, dest_raw, _) =
+        match save_single_upload(&mut multipart, tmp.path()).await {
+            Ok(v) => v,
+            Err(resp) => return resp,
+        };
+    let Some(path) = file_path else {
+        return api_err(StatusCode::BAD_REQUEST, "No archive uploaded");
+    };
+    let dest_str = dest_raw
+        .trim()
+        .is_empty()
+        .then(|| load_user_prefs().default_extract_dir)
+        .flatten()
+        .unwrap_or_else(|| dest_raw.trim().to_string());
+    if dest_str.trim().is_empty() {
+        return api_err(StatusCode::BAD_REQUEST, "未指定目标解压目录");
+    }
+    let dest = PathBuf::from(dest_str.trim());
+    let selected_entries: Vec<String> = serde_json::from_str(&selected_json).unwrap_or_default();
+
+    let res = tokio::task::spawn_blocking(move || {
+        fs::create_dir_all(&dest)?;
+        let ext_opts = ExtractOptions {
+            smart_extract: selected_entries.is_empty(),
+            overwrite: true,
+            password: if password.is_empty() { None } else { Some(password) },
+            selected_entries,
+            ..Default::default()
+        };
+        extract(&path, &dest, &ext_opts, &SecurityPolicy::default())
+    })
+    .await
+    .map_err(|e| e.to_string())
+    .and_then(|r| r.map_err(|e| e.to_string()));
+
+    match res {
+        Ok(report) => Json(report).into_response(),
         Err(msg) => api_err(StatusCode::BAD_REQUEST, msg),
     }
 }
@@ -877,9 +927,13 @@ async fn api_local_extract(
     let Some(path) = state.initial_archive.read().ok().and_then(|g| g.clone()) else {
         return api_err(StatusCode::NOT_FOUND, "No local archive loaded");
     };
+    let prefs_default = load_user_prefs()
+        .default_extract_dir
+        .filter(|s| !s.trim().is_empty());
     let dest = req
         .dest_dir
         .filter(|s| !s.trim().is_empty())
+        .or(prefs_default)
         .map(PathBuf::from)
         .or_else(|| path.parent().map(Path::to_path_buf))
         .unwrap_or_else(|| PathBuf::from("."));
@@ -890,10 +944,13 @@ async fn api_local_extract(
         selected_entries: req.selected,
         ..Default::default()
     };
-    let res = tokio::task::spawn_blocking(move || extract(&path, &dest, &opts, &SecurityPolicy::default()))
-        .await
-        .map_err(|e| e.to_string())
-        .and_then(|r| r.map_err(|e| e.to_string()));
+    let res = tokio::task::spawn_blocking(move || {
+        fs::create_dir_all(&dest)?;
+        extract(&path, &dest, &opts, &SecurityPolicy::default())
+    })
+    .await
+    .map_err(|e| e.to_string())
+    .and_then(|r| r.map_err(|e| e.to_string()));
     match res {
         Ok(rep) => Json(rep).into_response(),
         Err(msg) => api_err(StatusCode::BAD_REQUEST, msg),
@@ -926,10 +983,122 @@ async fn api_local_delete(
 }
 
 #[derive(Deserialize)]
+struct PickFolderQuery {
+    initial: Option<String>,
+    title: Option<String>,
+}
+
+#[derive(Serialize)]
+struct PickFolderResponse {
+    supported: bool,
+    cancelled: bool,
+    path: Option<String>,
+    reason: Option<String>,
+}
+
+fn pick_folder_native(initial: Option<PathBuf>, title: &str) -> Result<Option<PathBuf>, String> {
+    #[cfg(windows)]
+    {
+        let mut dlg = rfd::FileDialog::new().set_title(title);
+        if let Some(dir) = initial.filter(|p| p.is_dir()) {
+            dlg = dlg.set_directory(dir);
+        }
+        return Ok(dlg.pick_folder());
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let escaped = title.replace('"', "\\\"");
+        let script = format!("POSIX path of (choose folder with prompt \"{escaped}\")");
+        let out = std::process::Command::new("osascript")
+            .args(["-e", &script])
+            .output()
+            .map_err(|e| format!("osascript failed: {e}"))?;
+        if out.status.success() {
+            let p = String::from_utf8_lossy(&out.stdout).trim().to_string();
+            return Ok((!p.is_empty()).then(|| PathBuf::from(p)));
+        }
+        return Ok(None);
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        use std::process::Command;
+        let _ = initial;
+        if let Ok(out) = Command::new("zenity")
+            .args(["--file-selection", "--directory", &format!("--title={title}")])
+            .output()
+        {
+            if out.status.success() {
+                let p = String::from_utf8_lossy(&out.stdout).trim().to_string();
+                return Ok((!p.is_empty()).then(|| PathBuf::from(p)));
+            }
+            if out.status.code() == Some(1) {
+                return Ok(None);
+            }
+        }
+        if let Ok(out) = Command::new("kdialog")
+            .args(["--getexistingdirectory", ".", "--title", title])
+            .output()
+        {
+            if out.status.success() {
+                let p = String::from_utf8_lossy(&out.stdout).trim().to_string();
+                return Ok((!p.is_empty()).then(|| PathBuf::from(p)));
+            }
+            if out.status.code() == Some(1) {
+                return Ok(None);
+            }
+        }
+        Err("当前无图形界面目录选择器（Windows 桌面版原生支持文件夹选择框）".into())
+    }
+}
+
+async fn api_pick_folder(Query(q): Query<PickFolderQuery>) -> Json<PickFolderResponse> {
+    let initial = q
+        .initial
+        .filter(|s| !s.trim().is_empty())
+        .map(PathBuf::from)
+        .or_else(|| {
+            load_user_prefs()
+                .default_extract_dir
+                .filter(|s| !s.trim().is_empty())
+                .map(PathBuf::from)
+        })
+        .or_else(dirs::download_dir);
+    let title = q.title.unwrap_or_else(|| "选择解压目标文件夹".into());
+    let res = tokio::task::spawn_blocking(move || pick_folder_native(initial, &title)).await;
+    match res {
+        Ok(Ok(Some(path))) => Json(PickFolderResponse {
+            supported: true,
+            cancelled: false,
+            path: Some(path.display().to_string()),
+            reason: None,
+        }),
+        Ok(Ok(None)) => Json(PickFolderResponse {
+            supported: true,
+            cancelled: true,
+            path: None,
+            reason: None,
+        }),
+        Ok(Err(reason)) => Json(PickFolderResponse {
+            supported: false,
+            cancelled: true,
+            path: None,
+            reason: Some(reason),
+        }),
+        Err(e) => Json(PickFolderResponse {
+            supported: false,
+            cancelled: true,
+            path: None,
+            reason: Some(e.to_string()),
+        }),
+    }
+}
+
+#[derive(Deserialize)]
 struct UpdatePrefsRequest {
     logo_mode: Option<String>,
     theme: Option<String>,
     custom_logo: Option<String>,
+    default_extract_dir: Option<String>,
 }
 
 fn apply_prefs_update(state: &AppState, req: UpdatePrefsRequest) -> Response {
@@ -949,6 +1118,15 @@ fn apply_prefs_update(state: &AppState, req: UpdatePrefsRequest) -> Response {
     }
     if let Some(custom) = req.custom_logo {
         prefs.custom_logo = if custom.is_empty() { None } else { Some(custom) };
+        changed = true;
+    }
+    if let Some(dir) = req.default_extract_dir {
+        let trimmed = dir.trim();
+        prefs.default_extract_dir = if trimmed.is_empty() {
+            None
+        } else {
+            Some(trimmed.to_string())
+        };
         changed = true;
     }
     if changed {
@@ -994,6 +1172,7 @@ pub fn build_router_with_state(state: AppState) -> Router {
     Router::new()
         .route("/api/info", get(api_info))
         .route("/api/prefs", get(api_get_prefs).post(api_set_prefs))
+        .route("/api/pick-folder", get(api_pick_folder))
         .route("/api/initial-archive", get(api_initial_archive))
         .route("/api/local-inspect", post(api_local_inspect))
         .route("/api/local-preview", post(api_local_preview))
@@ -1005,6 +1184,7 @@ pub fn build_router_with_state(state: AppState) -> Router {
         .route("/api/preview", post(api_preview))
         .route("/api/test", post(api_test))
         .route("/api/extract-download", post(api_extract_download))
+        .route("/api/extract-to-dir", post(api_extract_to_dir))
         .route("/api/convert", post(api_convert))
         .route("/api/repair", post(api_repair))
         .route("/api/hash", post(api_hash))
@@ -1075,11 +1255,13 @@ mod tests {
             logo_mode: "girl".into(),
             theme: "dark".into(),
             custom_logo: Some("data:image/png;base64,AAAA".into()),
+            default_extract_dir: Some("D:\\Downloads\\Extracted".into()),
         };
         let s = serde_json::to_string(&p).unwrap();
         let back: UserPrefs = serde_json::from_str(&s).unwrap();
         assert_eq!(back.logo_mode, "girl");
         assert_eq!(back.theme, "dark");
         assert_eq!(back.custom_logo.as_deref(), Some("data:image/png;base64,AAAA"));
+        assert_eq!(back.default_extract_dir.as_deref(), Some("D:\\Downloads\\Extracted"));
     }
 }

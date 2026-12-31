@@ -10,7 +10,7 @@ permissions:
   contents: write
 
 env:
-  APP_VERSION: "1.4.15"
+  APP_VERSION: "1.5.0"
 
 jobs:
   build-windows:
@@ -141,4 +141,7 @@ jobs:
             - **`xzip-${{ env.APP_VERSION }}-linux-x86_64.tar.zst`**：Linux x86_64 单文件二进制（含内嵌 Web 工作台）。
             - **`checksums.txt`**：所有发布文件的 SHA-256 校验值。
 
-            > 本次升级：修复桌面客户端重启后因随机端口导致 **Logo 与深浅主题偏好** 重置的问题，改用本地持久化配置（`%LOCALAPPDATA%\xZip\prefs.json`），关闭重开后自动保留用户选择的 Logo（包括纯净月夜 / 少女穿透 / 纯少女 / 自定义图片）并同步更新原生窗口图标。
+            > 本次升级：
+            > - **新增「默认解压目录」设置与持久化**（保存于 `%LOCALAPPDATA%\xZip\prefs.json`），支持在界面底部设置栏或通过原生弹窗随时修改与清除。
+            > - **支持拉起 Windows 原生文件夹选择框**（「解压到…」/「浏览…」按钮均直接弹出系统文件夹选择器，不再需要手动输入路径）。
+            > - **全新 Precision Studio 质感界面**：升级深海钴蓝（Cobalt Ocean）配色、高光倒角立体按钮（Hardware Keys）、内凹路径槽及 `Plus Jakarta Sans` 字体排版。
